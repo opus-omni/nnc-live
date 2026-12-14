@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>НоуНейм Чарт — судейская (живая)</title>
 <link rel="stylesheet" href="assets.css">
-<script src="config.js?v=10"></script>
-<script src="live.js?v=10"></script>
-<link rel="stylesheet" href="yearjudge.css?v=10">
+<script src="config.js?v=11"></script>
+<script src="live.js?v=11"></script>
+<link rel="stylesheet" href="yearjudge.css?v=11">
 <style>
   :root{
     --bg:#0b0416; --panel:rgba(26,10,56,.86); --panel2:#24104c; --line:#3a1d6e;
@@ -717,7 +717,7 @@ function setView(v){
 async function loadSettings(){
   const box=$('setCard'); box.innerHTML='<div class="empty">Загружаю настройки…</div>';
   try{ renderSettings(await rcall('getSettings')); }
-  catch(e){ box.innerHTML=`<div class="empty">Не удалось загрузить: ${esc(e.message||e)}</div>`; }
+  catch(e){ box.innerHTML=`<div class="empty">Настройки не загрузились: ${esc(e.message||e)}</div><h3>Ссылки</h3>${linksHtml()}`; }
 }
 function setStr(d, v){ return d.type==='list' ? (v||[]).join(', ') : d.type==='bool' ? (v?'вкл.':'выкл.') : String(v==null?'':v); }
 function setField(d){
@@ -743,7 +743,7 @@ function setChanged(d, e){
 function renderSettings(defs){
   S.setDefs=defs; S.setDirty=false;
   const groups=[]; defs.forEach(d=>{ if(groups.indexOf(d.group)<0) groups.push(d.group); });
-  const tabs=groups.concat(['Новый месяц']);
+  const tabs=groups.concat(['Новый месяц','Ссылки']);
   if(tabs.indexOf(S.setTab)<0) S.setTab=tabs[0];
   $('setCard').innerHTML = `<h3>Настройки</h3>
     <div class="muted" style="font-size:13px">Те же настройки, что в старой панели: меняются сразу для всех.</div>
@@ -754,19 +754,44 @@ function renderSettings(defs){
           ${d.unit?`<span class="u">${esc(d.unit)}</span>`:''}
           ${d.changed?`<button class="btn sm def" data-sdef="${d.key}" title="Вернуть значение по умолчанию">↺ по умолчанию${d.type==='text'?'':': '+esc(setStr(d,d.def))}</button>`:''}</div>
         <div class="h">${esc(d.hint||'')}</div>${d.status?`<div class="h" style="color:var(--accent-hi)">${esc(d.status)}</div>`:''}</div>`).join('') + `</div>`).join('') +
-    `<div class="sbar" style="${S.setTab==='Новый месяц'?'display:none':''}"><button class="btn primary" id="setSave" disabled>Сохранить</button><button class="btn" id="setReset" style="display:none">Отменить изменения</button><span class="muted" id="setMsg" style="font-size:13px"></span></div>` +
-    `<div data-sgrp="Новый месяц" style="${S.setTab==='Новый месяц'?'':'display:none'}">${monthHtml()}</div>`;
+    `<div class="sbar" style="${/^(Новый месяц|Ссылки)$/.test(S.setTab)?'display:none':''}"><button class="btn primary" id="setSave" disabled>Сохранить</button><button class="btn" id="setReset" style="display:none">Отменить изменения</button><span class="muted" id="setMsg" style="font-size:13px"></span></div>` +
+    `<div data-sgrp="Новый месяц" style="${S.setTab==='Новый месяц'?'':'display:none'}">${monthHtml()}</div>` +
+    `<div data-sgrp="Ссылки" style="${S.setTab==='Ссылки'?'':'display:none'}">${linksHtml()}</div>`;
 }
 function setTabShow(g){
   S.setTab=g;
   document.querySelectorAll('[data-stab]').forEach(b=>b.classList.toggle('on', b.dataset.stab===g));
   document.querySelectorAll('[data-sgrp]').forEach(x=>x.style.display = x.dataset.sgrp===g ? '' : 'none');
-  const bar=document.querySelector('.sbar'); if(bar) bar.style.display = g==='Новый месяц' ? 'none' : '';
+  const bar=document.querySelector('.sbar'); if(bar) bar.style.display = /^(Новый месяц|Ссылки)$/.test(g) ? 'none' : '';
 }
 function setTabDirty(){
   document.querySelectorAll('[data-stab]').forEach(b=>b.classList.toggle('dirty',
     (S.setDefs||[]).some(d=>d.group===b.dataset.stab && setChanged(d, document.getElementById('s_'+d.key)))));
 }
+/** Вкладка «Ссылки»: все адреса для OBS и судей — с кнопкой «Копировать». Ключей тут нет: личные ссылки судей — в таблице. */
+const OLD_EXEC='https://script.google.com/macros/s/AKfycbzvVi-oBOrVU_68cfLI4fOK2QCsPgmwl8LZmctYS46IfCQvXwFmrGVoDO-LBksRpNhMxA/exec';
+function linksHtml(){
+  const base=location.origin+location.pathname.replace(/[^/]*$/,'');
+  const row=(name,url,hint)=>`<div class="sf"><label>${esc(name)}</label><div class="in"><input class="wide" readonly value="${esc(url)}" style="flex:1;min-width:260px"><button class="btn sm" data-copy="${esc(url)}">Копировать</button><a class="btn sm" href="${esc(url)}" target="_blank" rel="noopener" style="text-decoration:none">Открыть</a></div>${hint?`<div class="h">${hint}</div>`:''}</div>`;
+  const grp=(t,x)=>`<div class="sgrp"><div class="muted" style="font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;margin-top:10px">${t}</div>${x}</div>`;
+  return grp('OBS — новая версия',
+      row('Карточка трека', base+'overlay.html', 'Фон прозрачный. Для проверки в браузере — <b>?bg=dark</b>, хромакей — <b>?bg=green</b>.')+
+      row('Топ месяца', base+'board.html?page=top', '<b>&n=5</b> — сколько мест (3–10), <b>&compact=1</b> — компактно.')+
+      row('Очередь (бегущая строка)', base+'board.html?page=queue', '<b>&speed=70</b> — скорость, <b>&mode=slide</b> — листать по одному треку.')+
+      row('Трек года', base+'year.html', '<b>?bg=none</b> — прозрачный фон, <b>?bg=green</b> — хромакей, <b>?snow=0</b> — без снега и гирлянды.'))+
+    grp('Судьи',
+      row('Судейская (новая)', base+'judge.html', 'Каждый открывает по своей личной ссылке: сюда добавляется <b>?key=…</b> — ключи в таблице, в меню «НоуНейм Чарт». Гостю — «✉ Пригласить гостя» на вкладке «Стрим».')+
+      row('Судейская сразу на «Трек года»', base+'judge.html?year=1', 'То же, к личной ссылке добавить <b>&year=1</b>.'))+
+    grp('Старая версия — запасная',
+      row('Судейская (старая)', OLD_EXEC, 'Тоже по личной ссылке с <b>?key=…</b>.')+
+      row('Карточка трека (старая)', OLD_EXEC+'?page=overlay')+
+      row('Топ месяца (старый)', OLD_EXEC+'?page=top')+
+      row('Очередь (старая)', OLD_EXEC+'?page=queue')+
+      row('Трек года (старая сцена)', OLD_EXEC+'?page=year'))+
+    grp('Зрителям', row('Мини-приложение', 'https://opus-omni.github.io/nnc-app/', 'Открывается из бота в Telegram.'));
+}
+document.addEventListener('click', async e=>{ const b=e.target.closest('[data-copy]'); if(!b) return;
+  try{ await navigator.clipboard.writeText(b.dataset.copy); toast('Скопировано', true); }catch(err){ toast('Не скопировалось — выделите и скопируйте вручную'); } });
 function monthHtml(){
   const d=new Date(); d.setDate(1); d.setMonth(d.getMonth()-1);
   const def=String(d.getMonth()+1).padStart(2,'0')+'.'+String(d.getFullYear()).slice(2);
@@ -880,6 +905,6 @@ document.addEventListener('click', async e=>{
   if(me.adm && NNC.live()){ NNC.tick(); setInterval(NNC.tick, 10000); }
 })();
 </script>
-<script src="yearjudge.js?v=10"></script>
+<script src="yearjudge.js?v=11"></script>
 </body>
 </html>
