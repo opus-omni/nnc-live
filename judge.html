@@ -5,8 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>НоуНейм Чарт — судейская (живая)</title>
 <link rel="stylesheet" href="assets.css">
-<script src="config.js?v=9"></script>
-<script src="live.js?v=9"></script>
+<script src="config.js?v=10"></script>
+<script src="live.js?v=10"></script>
+<link rel="stylesheet" href="yearjudge.css?v=10">
 <style>
   :root{
     --bg:#0b0416; --panel:rgba(26,10,56,.86); --panel2:#24104c; --line:#3a1d6e;
@@ -155,7 +156,7 @@
     <div class="hr"><span class="net" id="net"><i></i><span>подключение…</span></span><span class="me" id="me">…</span></div>
   </header>
 
-  <div class="views" id="views" hidden><button data-view="live" class="on">Стрим</button><button data-view="set">⚙ Настройки</button></div>
+  <div class="views" id="views" hidden><button data-view="live" class="on">Стрим</button><button data-view="year" id="yearViewBtn" hidden>🏆 Трек года</button><button data-view="set" id="setViewBtn" hidden>⚙ Настройки</button></div>
 
   <div class="card demo" id="demo" hidden>
     <b>Проверочный режим</b> <span class="muted" id="demoWhat"></span>
@@ -225,6 +226,7 @@
     <div id="queue" class="muted">…</div>
   </div>
   <div class="card" id="setCard"></div>
+  <div id="yearView"><div id="yearBody"><div class="empty">Загружаю «Трек года»…</div></div><div id="yAudBox"></div><div id="yEdBox"></div><div id="ySndBox"></div></div>
 </div>
 <div id="addDlg"><form id="addForm" autocomplete="off">
   <h3 style="margin:0 0 6px">➕ Добавить трек</h3>
@@ -652,6 +654,14 @@ document.addEventListener('click', e=>{
   }
 });
 
+/* ---------- «Трек года»: yearjudge.js (собран из ../YearJudge.html) зовёт call(fn, P.key, …) как в старой панели ---------- */
+const P = { key: NNC.myKey(), year: NNC.Q.has('year') };
+function call(fn, ...args){ return new Promise((ok, fail)=>NNC.gsr().withSuccessHandler(ok).withFailureHandler(fail)[fn](...args)); }
+function isDenied(e){ return /нет доступа|ключ/i.test(String(e && e.message || e)); }
+function denied(){ toast('Нет доступа: откройте страницу по своей личной ссылке'); }
+// ведущий на вкладке года: таблица → база чаще (голоса зрителей в Twitch и боте на сцене)
+setInterval(()=>{ if(S.me && S.me.adm && NNC.live() && S.view==='year' && !document.hidden) NNC.tick(); }, 3000);
+
 /* ---------- перетаскивание очереди (ведущий) ---------- */
 let dragK=null;
 document.addEventListener('dragstart', e=>{ const it=e.target.closest && e.target.closest('.item[data-dk]'); if(!it) return; dragK=it.dataset.dk; it.classList.add('drag'); e.dataTransfer.effectAllowed='move'; try{ e.dataTransfer.setData('text/plain', dragK); }catch(_){} });
@@ -698,9 +708,10 @@ $('addForm').addEventListener('submit', async e=>{
 async function rcall(fn, ...args){ if(!NNC.live()) throw new Error('В проверочном режиме настройки недоступны'); return (await NNC.call(fn, ...args)).res; }
 function setView(v){
   if(S.view==='set' && v!=='set' && S.setDirty && !confirm('Настройки не сохранены. Уйти без сохранения?')) return;
-  S.view=v; document.body.classList.toggle('view-set', v==='set');
+  S.view=v; document.body.classList.toggle('view-set', v==='set'); document.body.classList.toggle('view-year', v==='year');
   document.querySelectorAll('#views button').forEach(b=>b.classList.toggle('on', b.dataset.view===v));
   if(v==='set'){ S.setDirty=false; loadSettings(); }
+  if(v==='year') yOpen();
   window.scrollTo({top:0});
 }
 async function loadSettings(){
@@ -715,9 +726,11 @@ function setField(d){
   if(d.type==='text') return `<textarea ${id} rows="5">${esc(setStr(d,d.value))}</textarea>`+
     (/\{[^{}]*\|/.test(String(d.value||'')) || /^(ANNOUNCE|END)_TEXT$/.test(d.key) ? `<button class="btn sm def" data-txtprev="${d.key}" title="Как может выглядеть пост: случайные слова выбираются каждый раз заново">🎲 Пример</button><div class="h" data-prev="${d.key}" style="white-space:pre-wrap"></div>` : '');
   if(d.type==='image') return (d.value?`<img src="${esc(d.value)}" alt="" style="width:180px;max-height:110px;object-fit:cover;border-radius:10px;border:1px solid var(--line)">`:`<span class="u">картинки пока нет</span>`)+
-    `<span class="u">Загрузить или сменить картинку — в старой панели (файл не пролезает в адрес запроса).</span>`;
-  // токен сюда не вводим: новая версия передаёт данные в адресе запроса, а секретам там не место — менять в старой панели
-  if(d.type==='secret') return `<span class="u">${d.isSet?'✓ задан':'не задан'} · сменить токен — в старой панели</span>${d.isSet?'<button class="btn sm def" id="pbTest">Проверить токен</button>':''}`;
+    `<label class="btn" style="cursor:pointer;margin:0">📁 Загрузить картинку<input type="file" accept="image/png,image/jpeg" data-annimg="${esc(d.img||'ANN')}" style="display:none"></label>`+
+    (d.custom ? `<button class="btn sm def" data-annreset="${esc(d.img||'ANN')}">${d.stdName?'Вернуть стандартную':'Убрать картинку'}</button>` : (d.stdName ? `<span class="u">стандартная ${esc(d.stdName)}</span>` : ''));
+  // токен уходит в теле запроса (POST), не в адресе
+  if(d.type==='secret') return `<input type="password" ${id} class="wide" autocomplete="new-password" placeholder="${d.isSet?'сохранён — вставьте новый, чтобы заменить':'не задан — вставьте токен'}">`+
+    `<span class="u">${d.isSet?'✓ задан':'не задан'}</span>${d.isSet?'<button class="btn sm def" id="pbTest">Проверить токен</button>':''}`;
   return `<input ${id} class="${d.type==='list'||d.type==='str'?'wide':''}" inputmode="${d.type==='list'||d.type==='str'?'text':(d.type==='num'?'decimal':'numeric')}" value="${esc(setStr(d,d.value))}" autocomplete="off">`;
 }
 function setVal(d, e){ return d.type==='bool' ? e.checked : (d.type==='text' ? e.value.replace(/\r/g,'').trim() : e.value.trim()); }
@@ -770,6 +783,16 @@ async function saveSet(vals, btn){
     if(el){ el.classList.add('bad'); el.focus(); }
     if(btn) btn.disabled=false; }
 }
+document.addEventListener('change', async e=>{
+  const inp=e.target; if(!inp.dataset || inp.dataset.annimg===undefined || !inp.files || !inp.files[0]) return;
+  const f=inp.files[0];
+  if(!/^image\/(png|jpeg)$/.test(f.type)){ toast('Нужна картинка JPG или PNG'); return; }
+  if(f.size>5*1024*1024){ toast('Картинка больше 5 МБ — Telegram такую не возьмёт'); return; }
+  toast('Загружаю картинку…', true);
+  try{ const b64=await new Promise((res,rej)=>{ const r=new FileReader(); r.onload=()=>res(String(r.result).split(',')[1]); r.onerror=()=>rej(r.error); r.readAsDataURL(f); });
+    renderSettings(await rcall('saveAnnounceImg', b64, f.type, f.name, inp.dataset.annimg||'ANN')); toast('Картинка поста сохранена', true); }
+  catch(err){ toast(err.message||String(err)); }
+});
 document.addEventListener('change', e=>{ if(e.target.dataset && e.target.dataset.skey && e.target.type==='checkbox') e.target.dispatchEvent(new Event('input',{bubbles:true})); });
 document.addEventListener('input', e=>{
   if(e.target.id==='monthName'){ const v=e.target.value.trim(); if($('mn1')) $('mn1').textContent=v; if($('mn2')) $('mn2').textContent=v+'о'; return; }
@@ -799,6 +822,12 @@ document.addEventListener('click', async e=>{
     let t=vs.length?vs[Math.floor(Math.random()*vs.length)]:'';
     t=t.replace(/\{([^{}]*\|[^{}]*)\}/g,(m,x)=>{ const o=x.split('|'); return o[Math.floor(Math.random()*o.length)]; });
     if(out) out.textContent=t.replace(/<[^>]+>/g,''); return; }
+  if(b.dataset.annreset){ const end=b.dataset.annreset==='END';
+    if(!confirm(end?'Убрать картинку поста итогов? Итоги уйдут просто текстом, файл — в корзину Диска.':'Вернуть стандартную картинку «Стрим запущен»? Загруженная уйдёт в корзину Диска.')) return;
+    b.disabled=true;
+    try{ renderSettings(await rcall('saveAnnounceImg', '', '', '', b.dataset.annreset)); toast(end?'Картинка итогов убрана':'Стандартная картинка возвращена', true); }
+    catch(err){ toast(err.message||String(err)); b.disabled=false; }
+    return; }
   if(b.id==='pbTest'){ b.disabled=true; const t=b.textContent; b.textContent='Проверяю…';
     try{ toast(await rcall('testAnnounce'), true); }catch(err){ toast(err.message||String(err)); }
     b.disabled=false; b.textContent=t; return; }
@@ -822,7 +851,14 @@ document.addEventListener('click', async e=>{
     S.me = await NNC.signIn(S.db);
   }catch(e){ $('err').hidden=false; $('err').textContent = e.message||String(e); return; }
   const me=S.me;
-  $('views').hidden = !me.adm;
+  $('setViewBtn').hidden = !me.adm; $('views').hidden = !me.adm;
+  // «Трек года»: вкладка есть у всех судей, пока год включён (YEAR_ON или YEAR_TEST) — тогда в базе лежит pub/year
+  (S.db.onReal||S.db.on).call(S.db, 'pub/year', y=>{
+    const on=!!y; $('yearViewBtn').hidden=!on; $('views').hidden = !(me.adm || on);
+    if(!on && S.view==='year') setView('live');
+    if(on && NNC.Q.has('year') && !S.yearAuto){ S.yearAuto=true; setView('year'); }
+    if(on && S.view==='year' && typeof yRefresh==='function') yRefresh(false);   // кто-то проголосовал или ведущий нажал — сразу
+  });
   $('me').innerHTML = esc(me.judge) + (me.adm?'<small>ведущий</small>':me.guest?'<small>гость</small>':'');
   if(S.db.kind==='mock' || NNC.ROOT){
     $('demo').hidden=false;
@@ -844,5 +880,6 @@ document.addEventListener('click', async e=>{
   if(me.adm && NNC.live()){ NNC.tick(); setInterval(NNC.tick, 10000); }
 })();
 </script>
+<script src="yearjudge.js?v=10"></script>
 </body>
 </html>

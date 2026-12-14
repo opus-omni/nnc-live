@@ -187,8 +187,13 @@
   /* ---------- Apps Script (отдельное развертывание): перенос в таблицу, действия очереди, обложки, звук ---------- */
   const live = () => !useMock && !ROOT;   // настоящая работа с таблицей; в ?mock и ?test таблицу не трогаем
   async function api(a, params) {
-    const q = new URLSearchParams(Object.assign({ api: 'fb', a }, params || {}));
-    const r = await fetch(window.NNC_EXEC + '?' + q.toString());
+    const o = Object.assign({ api: 'fb', a }, params || {});
+    const q = new URLSearchParams(o).toString();
+    // длинное (файлы, токен) — в теле POST: в адрес не влезает, и секретам в адресе не место.
+    // тело — как форма: браузер не делает предварительный запрос, Apps Script кладёт поля в e.parameter
+    const big = q.length > 1800 || o.post;
+    const r = big ? await fetch(window.NNC_EXEC, { method: 'POST', body: new URLSearchParams(o) })
+                  : await fetch(window.NNC_EXEC + '?' + q);
     const j = await r.json();
     if (j && j.error) throw new Error(j.error);
     return j;
@@ -196,7 +201,25 @@
   /** Действие старой панели: call('setPriority', row, title, 'ДОНАТ'). В ?mock/?test — ничего не делает. */
   function call(fn, ...args) {
     if (!live()) return Promise.resolve({ ok: true, mock: true });
-    return api('call', { key: myKey(), fn, args: JSON.stringify(args) });
+    // настройки могут нести токен — только в теле запроса
+    return api('call', Object.assign({ key: myKey(), fn, args: JSON.stringify(args) }, fn === 'saveSettings' ? { post: 1 } : {}));
+  }
+  /** Подмена google.script.run для страниц, перенесённых из Apps Script как есть (пульт и сцена «Трека года»):
+   *  google.script.run.withSuccessHandler(f).withFailureHandler(g).fn(...args) → тот же вызов через ?a=call.
+   *  Первый аргумент, равный ключу, убираем: сервер подставляет ключ сам. */
+  function gsr() {
+    const mk = (ok, fail) => new Proxy({}, { get(_, name) {
+      if (name === 'withSuccessHandler') return f => mk(f, fail);
+      if (name === 'withFailureHandler') return f => mk(ok, f);
+      return (...args) => {
+        const key = myKey();
+        if (key && args[0] === key) args = args.slice(1);
+        api('call', { key, fn: name, args: JSON.stringify(args) })
+          .then(r => ok && ok(r.res))
+          .catch(e => fail ? fail(e) : console.warn(name, e));
+      };
+    } });
+    return mk(null, null);
   }
   function myKey() { return Q.get('key') || localStorage.getItem('nnc-key') || ''; }
   /** Firebase → таблица: зовём после своей записи, не ждём (несколько записей подряд — один перенос). */
@@ -282,5 +305,5 @@
     return Object.keys(pub.tracks).length;
   }
 
-  window.NNC = { Q, ROOT, useMock, open, signIn, card, watchOverlay, seedDemo, seedFromTest, scoreArr, isPop, api, call, sync, tick, cover, live, myKey, liveVote, liveChat, coverRaw, watchBoard };
+  window.NNC = { gsr, Q, ROOT, useMock, open, signIn, card, watchOverlay, seedDemo, seedFromTest, scoreArr, isPop, api, call, sync, tick, cover, live, myKey, liveVote, liveChat, coverRaw, watchBoard };
 })();
