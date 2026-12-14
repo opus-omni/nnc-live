@@ -6,7 +6,7 @@
 <title>НоуНейм Чарт — судейская (живая)</title>
 <link rel="stylesheet" href="assets.css">
 <script src="config.js?v=11"></script>
-<script src="live.js?v=11"></script>
+<script src="live.js?v=12"></script>
 <link rel="stylesheet" href="yearjudge.css?v=11">
 <style>
   :root{
@@ -243,6 +243,8 @@
 <script>
 const $ = id => document.getElementById(id);
 const esc = s => String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+// ссылки из заявок зрителей — только http(s): иначе в «Слушать» можно подсунуть javascript: и украсть ключ судьи
+const safeUrl = u => /^https?:\/\//i.test(String(u||'').trim()) ? String(u).trim() : '';
 const fmt = (v,d) => (v==null||v===''||v==='-') ? '—' : (Math.round(v*10**d)/10**d).toString().replace('.',',');
 function toast(msg, ok){ const t=$('toast'); t.textContent=msg; t.className='toast'+(ok?' ok':''); t.style.display='block'; clearTimeout(toast.h); toast.h=setTimeout(()=>t.style.display='none', ok?1400:4000); }
 
@@ -413,9 +415,9 @@ function renderPlayer(){
   audio.pause(); audio.removeAttribute('src'); audio.load(); if(blobUrl){ URL.revokeObjectURL(blobUrl); blobUrl=null; }
   const box=$('playerBox');
   if(!k){ box.innerHTML=''; return; }
-  if(!m){ box.innerHTML = S.priv===null ? '' : (S.priv.link ? `<div class="row"><a class="btn primary" href="${esc(S.priv.link)}" target="_blank" rel="noopener">▶ Слушать (откроется вкладка)</a></div>` : '<div class="row muted">Нет ссылки на трек</div>'); return; }
+  if(!m){ box.innerHTML = S.priv===null ? '' : (S.priv.link ? `<div class="row"><a class="btn primary" href="${esc(safeUrl(S.priv.link))}" target="_blank" rel="noopener">▶ Слушать (откроется вкладка)</a></div>` : '<div class="row muted">Нет ссылки на трек</div>'); return; }
   if(m.kind==='audio'){
-    box.innerHTML = `<audio id="pA" controls></audio><div class="row" style="margin-top:4px"><a class="btn sm" href="${esc(m.src)}" target="_blank" rel="noopener">↓ Скачать</a></div><div class="pnote" id="pNote"></div>`;
+    box.innerHTML = `<audio id="pA" controls></audio><div class="row" style="margin-top:4px"><a class="btn sm" href="${esc(safeUrl(m.src))}" target="_blank" rel="noopener">↓ Скачать</a></div><div class="pnote" id="pNote"></div>`;
     const el=$('pA'); el.src=m.src; const v=parseFloat(localStorage.getItem('nnc-vol')); el.volume=isFinite(v)?v:0.9;
     el.addEventListener('volumechange', ()=>{ if(!fade.on) localStorage.setItem('nnc-vol', el.volume); });
     fadeReset();
@@ -437,9 +439,9 @@ function renderPlayer(){
       }).catch(e=>pnote('Файл не догрузился: ' + (e.message||e), true));
     }
   } else if(m.kind==='frame'){
-    box.innerHTML = `<iframe src="${esc(m.src)}" height="${m.h||166}" allow="autoplay; encrypted-media" loading="lazy"></iframe><div class="row"><a class="btn sm" href="${esc(m.open)}" target="_blank" rel="noopener">Открыть в источнике ↗</a></div>`;
+    box.innerHTML = `<iframe src="${esc(safeUrl(m.src))}" height="${m.h||166}" allow="autoplay; encrypted-media" loading="lazy"></iframe><div class="row"><a class="btn sm" href="${esc(safeUrl(m.open))}" target="_blank" rel="noopener">Открыть в источнике ↗</a></div>`;
   } else if(m.kind==='link'){
-    box.innerHTML = `<div class="row"><a class="btn primary" href="${esc(m.open)}" target="_blank" rel="noopener">▶ Слушать (откроется вкладка)</a></div>`;
+    box.innerHTML = `<div class="row"><a class="btn primary" href="${esc(safeUrl(m.open))}" target="_blank" rel="noopener">▶ Слушать (откроется вкладка)</a></div>`;
   } else box.innerHTML = '<div class="row muted">Нет ссылки на трек</div>';
 }
 document.addEventListener('keydown',e=>{

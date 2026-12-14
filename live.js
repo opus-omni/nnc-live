@@ -232,7 +232,7 @@
       api('sync', { key: myKey(), k: kk || '' }).then(r => syncCb && syncCb(null, r)).catch(e => syncCb && syncCb(e)); }, 400);
   }
   /** Таблица → Firebase: заявки бота, донаты, Twitch. Страница ведущего зовёт фоном раз в 10 с. */
-  function tick() { if (live()) api('tick').catch(() => {}); }
+  function tick() { if (live()) api('tick', { key: myKey() }).catch(() => {}); }
   /** Обложка: адрес в базе или у Apps Script (как старый оверлей). */
   async function cover(cur) {
     if (cur.cover) return cur.coverHidden ? null : { src: cur.cover };
