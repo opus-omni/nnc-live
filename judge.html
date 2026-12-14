@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>НоуНейм Чарт — судейская (живая)</title>
 <link rel="stylesheet" href="assets.css">
-<script src="config.js?v=8"></script>
-<script src="live.js?v=8"></script>
+<script src="config.js?v=9"></script>
+<script src="live.js?v=9"></script>
 <style>
   :root{
     --bg:#0b0416; --panel:rgba(26,10,56,.86); --panel2:#24104c; --line:#3a1d6e;
@@ -91,6 +91,48 @@
   .qa select{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:5px 4px;font-size:12px;max-width:118px}
   .qa .btn.sm{padding:5px 8px}
   .busy{opacity:.5;pointer-events:none}
+  /* вкладки ведущего: стрим / настройки */
+  .views{display:flex;gap:6px;margin:-4px 0 14px}
+  .views button{background:var(--panel2);border:1px solid var(--line);border-radius:999px;padding:7px 14px;color:var(--muted)}
+  .views button.on{background:rgba(139,92,246,.22);border-color:var(--accent);color:var(--text)}
+  body.view-set .wrap > .card:not(#setCard):not(#err){display:none}
+  body:not(.view-set) #setCard{display:none}
+  .empty{padding:30px 10px;text-align:center;color:var(--muted)}
+  .sgrp{margin-top:18px}
+  .sf{padding:12px 0;border-top:1px solid var(--line)}
+  .sf:first-of-type{border-top:0}
+  .sf label{display:block;font-weight:700;margin-bottom:6px}
+  .sf .in{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .sf input:not([type=checkbox]),.sf textarea{width:140px;font:inherit;color:var(--text);background:rgba(10,3,24,.6);border:1px solid var(--line);border-radius:10px;padding:9px 12px;outline:none}
+  .sf textarea{width:100%;font-size:14px;resize:vertical}
+  .sf input.wide{width:220px}
+  .sf input:focus,.sf textarea:focus{border-color:var(--accent)}
+  .sf input.bad{border-color:var(--warn)}
+  .sf .u{color:var(--muted);font-size:13px}
+  .sf .h{font-size:12px;color:var(--muted);margin-top:6px;line-height:1.45}
+  .sf .def{font-size:12px;padding:4px 10px}
+  .sf .ch{font-size:11px;color:var(--accent-hi);margin-left:6px;font-weight:600}
+  .stabs{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px;padding-bottom:10px;border-bottom:1px solid var(--line)}
+  .stabs button{background:var(--panel2);border:1px solid var(--line);border-radius:999px;padding:7px 13px;font-size:13px;color:var(--muted)}
+  .stabs button.on{background:rgba(139,92,246,.22);border-color:var(--accent);color:var(--text)}
+  .stabs button i{display:inline-block;width:7px;height:7px;border-radius:50%;background:#ffb347;margin-left:6px;vertical-align:middle;visibility:hidden}
+  .stabs button.dirty i{visibility:visible}
+  .sbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:16px;padding-top:12px;border-top:1px solid var(--line)}
+  /* подсказка «кто за кем» */
+  .turn{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:12px;font-size:13px}
+  .tj.now{border-color:var(--accent);color:var(--accent-hi)}
+  /* перетаскивание очереди */
+  .item[draggable=true]{cursor:grab}
+  .item.drag{opacity:.4}
+  .item.over{box-shadow:inset 0 3px 0 var(--accent)}
+  #queue.overEnd{box-shadow:inset 0 -3px 0 var(--accent)}
+  /* окно «Добавить трек» */
+  #addDlg{position:fixed;inset:0;z-index:50;display:none;align-items:center;justify-content:center;background:rgba(5,0,15,.72);padding:16px}
+  #addDlg form{width:min(520px,100%);background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px 18px 14px;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+  #addDlg input[type=text]{width:100%;font:inherit;color:var(--text);background:rgba(10,3,24,.6);border:1px solid var(--line);border-radius:10px;padding:10px 12px;outline:none;margin-top:4px}
+  #addDlg label{font-size:13px;color:var(--muted);display:block;margin-top:8px}
+  #addDlg .opts{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}
+  #addDlg .opts label{display:inline-block;margin:0;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:6px 10px;cursor:pointer}
   .vote{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px}
   .vstat{font-size:13px}
   .cp{margin-top:12px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:rgba(45,212,191,.06)}
@@ -113,6 +155,8 @@
     <div class="hr"><span class="net" id="net"><i></i><span>подключение…</span></span><span class="me" id="me">…</span></div>
   </header>
 
+  <div class="views" id="views" hidden><button data-view="live" class="on">Стрим</button><button data-view="set">⚙ Настройки</button></div>
+
   <div class="card demo" id="demo" hidden>
     <b>Проверочный режим</b> <span class="muted" id="demoWhat"></span>
     <div class="row">
@@ -131,6 +175,7 @@
     <div id="playerBox"></div>
     <div id="voteBox"></div>
     <div id="chatBox"></div>
+    <div id="turnBox"></div>
     <div class="row" id="admNext" hidden><button class="btn primary" id="nextBtn">Взять первый из очереди</button></div>
     <div class="row" id="admCur" hidden>
       <button class="btn sm" id="nextBtn2">Следующий трек →</button>
@@ -169,6 +214,7 @@
     <div class="muted" style="margin-top:12px;font-size:13px">Жюри сегодня:</div>
     <div class="jury" id="activeJ"></div>
     <div class="vote"><span class="muted">Оценено за этот стрим:</span><b id="smN">0</b><button class="btn" id="endBtn">🏁 Завершить стрим</button></div>
+    <div class="vote"><button class="btn" id="addOpen">➕ Добавить трек</button><span class="vstat muted">донат не подтянулся, трек из лички — без захода в таблицу</span></div>
     <div id="cpStartBox"></div>
     <div id="invBox"></div>
     <div class="hl" id="health"></div>
@@ -178,7 +224,18 @@
     <h3>Очередь <button class="btn sm" id="importBtn" hidden title="Забрать новые заявки из бота и пересчитать очередь">↻ Заявки из бота</button></h3>
     <div id="queue" class="muted">…</div>
   </div>
+  <div class="card" id="setCard"></div>
 </div>
+<div id="addDlg"><form id="addForm" autocomplete="off">
+  <h3 style="margin:0 0 6px">➕ Добавить трек</h3>
+  <label>Исполнитель<input type="text" name="a" maxlength="150"></label>
+  <label>Название<input type="text" name="t" maxlength="150"></label>
+  <label>Ссылка на прослушку <span style="opacity:.7">(необязательно)</span><input type="text" name="link" placeholder="https://…"></label>
+  <label>Тип</label><div class="opts" id="addTypes"></div>
+  <label>Куда</label><div class="opts"><label><input type="radio" name="where" value="queue" checked> в очередь</label><label><input type="radio" name="where" value="now"> включить сейчас</label></div>
+  <div class="muted" id="addHint" style="font-size:12px;margin-top:8px"></div>
+  <div class="row" style="justify-content:flex-end"><button type="button" class="btn" id="addClose">Отмена</button><button type="submit" class="btn primary" id="addGo">Добавить</button></div>
+</form></div>
 <div class="toast" id="toast"></div>
 
 <script>
@@ -444,6 +501,11 @@ function render(){
       + (pv.desc ? `<div class="desc">${esc(pv.desc)}</div>` : '');
   }
   renderPlayer();
+  const turn=(t && live.turn)||[], tdone=c?c.done:[];
+  const th = turn.length>1 ? (()=>{ const next=turn.find(j=>tdone.indexOf(j)<0);
+    return `<div class="turn" title="Подсказка, кто за кем говорит на стриме. Оценку можно ставить в любой момент."><span class="muted">Кто за кем:</span>${turn.map((j,i)=>
+      `<span class="tj ${tdone.indexOf(j)>=0?'done':''} ${j===next?'now':''}">${i+1}. ${esc((cfg.labels||{})[j]||j)}</span>`).join('<span class="muted">→</span>')}<span class="muted" style="font-size:12px">· оценивать можно в любом порядке</span></div>`; })() : '';
+  if($('turnBox').innerHTML!==th) $('turnBox').innerHTML=th;
   const vh=voteHtml(); if($('voteBox').innerHTML!==vh) $('voteBox').innerHTML=vh;
   const ch=chatHtml(); if($('chatBox').dataset.h!==ch){ $('chatBox').dataset.h=ch; $('chatBox').innerHTML=ch; }
   $('admNext').hidden = !(me.adm && !t && queueKeys().length);
@@ -501,7 +563,7 @@ function render(){
   const q = Object.keys(S.tracks).filter(k=>S.tracks[k].q || k===S.k).sort((a,b)=>(S.tracks[a].q||0)-(S.tracks[b].q||0));
   $('queue').innerHTML = q.length ? q.map(k=>{ const x=S.tracks[k];
     const prio = PRIO.indexOf(x.type)>=0;
-    return `<div class="item ${k===S.k?'cur':''}"><span class="n">${k===S.k?'▶':x.q}</span><div class="t"><div>${esc(x.artist)} — ${esc(x.title)}</div><small>${esc(x.type||'')}</small></div>`
+    return `<div class="item ${k===S.k?'cur':''}" ${me.adm && k!==S.k ? `draggable="true" data-dk="${esc(k)}"` : ''}><span class="n">${k===S.k?'▶':x.q}</span><div class="t"><div>${esc(x.artist)} — ${esc(x.title)}</div><small>${esc(x.type||'')}</small></div>`
       + (me.adm && k!==S.k ? `<div class="qa" data-k="${esc(k)}">`
           + `<button class="btn sm" data-mv="up" title="Выше">↑</button><button class="btn sm" data-mv="down" title="Ниже">↓</button>`
           + `<select data-prio title="Приоритет"><option value="">${prio?'Снять приоритет':'Приоритет…'}</option>${PRIO.map(p=>`<option ${x.type===p?'selected':''}>${esc(p)}</option>`).join('')}</select>`
@@ -590,12 +652,177 @@ document.addEventListener('click', e=>{
   }
 });
 
+/* ---------- перетаскивание очереди (ведущий) ---------- */
+let dragK=null;
+document.addEventListener('dragstart', e=>{ const it=e.target.closest && e.target.closest('.item[data-dk]'); if(!it) return; dragK=it.dataset.dk; it.classList.add('drag'); e.dataTransfer.effectAllowed='move'; try{ e.dataTransfer.setData('text/plain', dragK); }catch(_){} });
+document.addEventListener('dragend', ()=>{ dragK=null; document.querySelectorAll('.item.drag,.item.over').forEach(x=>x.classList.remove('drag','over')); $('queue').classList.remove('overEnd'); });
+document.addEventListener('dragover', e=>{ if(!dragK) return; const q=e.target.closest && e.target.closest('#queue'); if(!q) return; e.preventDefault();
+  document.querySelectorAll('.item.over').forEach(x=>x.classList.remove('over')); q.classList.remove('overEnd');
+  const it=e.target.closest('.item[data-dk]');
+  if(it){ const r=it.getBoundingClientRect(), after=e.clientY>r.top+r.height/2; const tgt = after ? it.nextElementSibling : it;
+    if(tgt && tgt.dataset && tgt.dataset.dk) tgt.classList.add('over'); else q.classList.add('overEnd'); }
+  else q.classList.add('overEnd'); });
+document.addEventListener('drop', e=>{ if(!dragK) return; const q=e.target.closest && e.target.closest('#queue'); if(!q) return; e.preventDefault();
+  const over=document.querySelector('.item.over'), k=dragK, x=S.tracks[k];
+  const bk = over ? over.dataset.dk : null, y = bk ? S.tracks[bk] : null;
+  document.querySelectorAll('.item.drag,.item.over').forEach(z=>z.classList.remove('drag','over')); q.classList.remove('overEnd'); dragK=null;
+  if(!x || bk===k) return;
+  const Q=queueKeys(); if(bk && Q.indexOf(bk)===Q.indexOf(k)+1) return;   // встал туда же
+  if(!bk && Q[Q.length-1]===k) return;
+  act('moveTrack', [x.row, x.title, y?y.row:0, y?y.title:''], 'Перемещено', null); });
+
+/* ---------- «➕ Добавить трек» ---------- */
+const ADD_TYPES=['ДОНАТ','За баллы','За опус-коины','Бот ТГ','Пост ТГ','Предложка','Из чата'];
+$('addTypes').innerHTML = ADD_TYPES.map((x,i)=>`<label><input type="radio" name="type" value="${esc(x)}" ${i===0?'checked':''}> ${esc(x)}</label>`).join('');
+function addHint(){ const f=$('addForm'), w=f.where.value, ty=f.type.value;
+  $('addHint').textContent = w==='now' ? 'Встанет наверх очереди и сразу станет текущим треком.'
+    : ty==='ДОНАТ' ? 'Встанет за остальными донатами — перед «За баллы» и обычными.' : (ty==='За баллы'||ty==='За опус-коины') ? 'Встанет за донатами, «За баллы» и «За опус-коины» — перед обычными.' : 'Встанет в конец очереди.'; }
+$('addForm').addEventListener('change', addHint); addHint();
+function addOpen(){ $('addDlg').style.display='flex'; setTimeout(()=>$('addForm').a.focus(), 30); }
+function addClose(){ $('addDlg').style.display='none'; }
+$('addDlg').addEventListener('click', e=>{ if(e.target.id==='addDlg') addClose(); });
+document.addEventListener('keydown', e=>{ if(e.key==='Escape') addClose(); });
+$('addForm').addEventListener('submit', async e=>{
+  e.preventDefault();
+  const f=e.target, o={ a:f.a.value.trim(), t:f.t.value.trim(), link:f.link.value.trim(), type:f.type.value, where:f.where.value };
+  if(!o.t && !o.a){ toast('Напишите хотя бы название трека'); f.t.focus(); return; }
+  if(!NNC.live()){ toast('В проверочном режиме таблица не меняется'); return; }
+  const go=$('addGo'); go.disabled=true; go.textContent='Добавляю…';
+  try{ const r=(await NNC.call('addTrack', o)).res||{}, a=r.addedTrack||{};
+    toast(a.now ? 'Добавлен и включён' : 'Добавлен в очередь'+(a.q?' — № '+a.q:''), true); f.reset(); addHint(); addClose(); }
+  catch(err){ toast(err.message||String(err)); }
+  finally{ go.disabled=false; go.textContent='Добавить'; }
+});
+
+/* ---------- «⚙ Настройки» и «Новый месяц» (ведущий; те же настройки, что в старой панели) ---------- */
+async function rcall(fn, ...args){ if(!NNC.live()) throw new Error('В проверочном режиме настройки недоступны'); return (await NNC.call(fn, ...args)).res; }
+function setView(v){
+  if(S.view==='set' && v!=='set' && S.setDirty && !confirm('Настройки не сохранены. Уйти без сохранения?')) return;
+  S.view=v; document.body.classList.toggle('view-set', v==='set');
+  document.querySelectorAll('#views button').forEach(b=>b.classList.toggle('on', b.dataset.view===v));
+  if(v==='set'){ S.setDirty=false; loadSettings(); }
+  window.scrollTo({top:0});
+}
+async function loadSettings(){
+  const box=$('setCard'); box.innerHTML='<div class="empty">Загружаю настройки…</div>';
+  try{ renderSettings(await rcall('getSettings')); }
+  catch(e){ box.innerHTML=`<div class="empty">Не удалось загрузить: ${esc(e.message||e)}</div>`; }
+}
+function setStr(d, v){ return d.type==='list' ? (v||[]).join(', ') : d.type==='bool' ? (v?'вкл.':'выкл.') : String(v==null?'':v); }
+function setField(d){
+  const id=`id="s_${d.key}" data-skey="${d.key}"`;
+  if(d.type==='bool') return `<label style="display:flex;gap:8px;align-items:center;cursor:pointer;margin:0"><input type="checkbox" ${id} ${d.value?'checked':''} style="width:20px;height:20px;accent-color:var(--accent)">${d.value?'Включено':'Выключено'}</label>`;
+  if(d.type==='text') return `<textarea ${id} rows="5">${esc(setStr(d,d.value))}</textarea>`+
+    (/\{[^{}]*\|/.test(String(d.value||'')) || /^(ANNOUNCE|END)_TEXT$/.test(d.key) ? `<button class="btn sm def" data-txtprev="${d.key}" title="Как может выглядеть пост: случайные слова выбираются каждый раз заново">🎲 Пример</button><div class="h" data-prev="${d.key}" style="white-space:pre-wrap"></div>` : '');
+  if(d.type==='image') return (d.value?`<img src="${esc(d.value)}" alt="" style="width:180px;max-height:110px;object-fit:cover;border-radius:10px;border:1px solid var(--line)">`:`<span class="u">картинки пока нет</span>`)+
+    `<span class="u">Загрузить или сменить картинку — в старой панели (файл не пролезает в адрес запроса).</span>`;
+  // токен сюда не вводим: новая версия передаёт данные в адресе запроса, а секретам там не место — менять в старой панели
+  if(d.type==='secret') return `<span class="u">${d.isSet?'✓ задан':'не задан'} · сменить токен — в старой панели</span>${d.isSet?'<button class="btn sm def" id="pbTest">Проверить токен</button>':''}`;
+  return `<input ${id} class="${d.type==='list'||d.type==='str'?'wide':''}" inputmode="${d.type==='list'||d.type==='str'?'text':(d.type==='num'?'decimal':'numeric')}" value="${esc(setStr(d,d.value))}" autocomplete="off">`;
+}
+function setVal(d, e){ return d.type==='bool' ? e.checked : (d.type==='text' ? e.value.replace(/\r/g,'').trim() : e.value.trim()); }
+function setChanged(d, e){
+  if(!e || d.type==='image') return false;
+  if(d.type==='bool') return e.checked!==!!d.value;
+  if(d.type==='secret') return e.value.trim()!=='';
+  return setVal(d,e)!==setStr(d,d.value).trim();
+}
+function renderSettings(defs){
+  S.setDefs=defs; S.setDirty=false;
+  const groups=[]; defs.forEach(d=>{ if(groups.indexOf(d.group)<0) groups.push(d.group); });
+  const tabs=groups.concat(['Новый месяц']);
+  if(tabs.indexOf(S.setTab)<0) S.setTab=tabs[0];
+  $('setCard').innerHTML = `<h3>Настройки</h3>
+    <div class="muted" style="font-size:13px">Те же настройки, что в старой панели: меняются сразу для всех.</div>
+    <div class="stabs">${tabs.map(g=>`<button data-stab="${esc(g)}" class="${g===S.setTab?'on':''}">${esc(g)}<i title="Есть несохранённые изменения"></i></button>`).join('')}</div>` +
+    groups.map(g=>`<div class="sgrp" data-sgrp="${esc(g)}" style="${g===S.setTab?'':'display:none'}">` + defs.filter(d=>d.group===g).map(d=>`
+      <div class="sf"><label for="s_${d.key}">${esc(d.label)}${d.changed?'<span class="ch">изменено</span>':''}</label>
+        <div class="in">${setField(d)}
+          ${d.unit?`<span class="u">${esc(d.unit)}</span>`:''}
+          ${d.changed?`<button class="btn sm def" data-sdef="${d.key}" title="Вернуть значение по умолчанию">↺ по умолчанию${d.type==='text'?'':': '+esc(setStr(d,d.def))}</button>`:''}</div>
+        <div class="h">${esc(d.hint||'')}</div>${d.status?`<div class="h" style="color:var(--accent-hi)">${esc(d.status)}</div>`:''}</div>`).join('') + `</div>`).join('') +
+    `<div class="sbar" style="${S.setTab==='Новый месяц'?'display:none':''}"><button class="btn primary" id="setSave" disabled>Сохранить</button><button class="btn" id="setReset" style="display:none">Отменить изменения</button><span class="muted" id="setMsg" style="font-size:13px"></span></div>` +
+    `<div data-sgrp="Новый месяц" style="${S.setTab==='Новый месяц'?'':'display:none'}">${monthHtml()}</div>`;
+}
+function setTabShow(g){
+  S.setTab=g;
+  document.querySelectorAll('[data-stab]').forEach(b=>b.classList.toggle('on', b.dataset.stab===g));
+  document.querySelectorAll('[data-sgrp]').forEach(x=>x.style.display = x.dataset.sgrp===g ? '' : 'none');
+  const bar=document.querySelector('.sbar'); if(bar) bar.style.display = g==='Новый месяц' ? 'none' : '';
+}
+function setTabDirty(){
+  document.querySelectorAll('[data-stab]').forEach(b=>b.classList.toggle('dirty',
+    (S.setDefs||[]).some(d=>d.group===b.dataset.stab && setChanged(d, document.getElementById('s_'+d.key)))));
+}
+function monthHtml(){
+  const d=new Date(); d.setDate(1); d.setMonth(d.getMonth()-1);
+  const def=String(d.getMonth()+1).padStart(2,'0')+'.'+String(d.getFullYear()).slice(2);
+  return `<div class="sgrp"><div class="sf"><label for="monthName">Название архива прошлого месяца</label>
+      <div class="in"><input id="monthName" value="${def}" maxlength="5" style="width:110px" autocomplete="off"><span class="u">→ листы «<b id="mn1">${def}</b>» и «<b id="mn2">${def}о</b>»</span>
+        <button class="btn" id="monthPreview">Начать новый месяц…</button></div>
+      <div class="h">«Актуальный» уходит в архив (со всеми оценками и формулами), «Актуальный Общая» — в «…о». В новом месяце остаются очередь и играющий трек; номера, счётчик стрима и голоса из бота начинаются заново. Перед переносом покажу, что именно произойдёт.</div></div></div>`;
+}
+async function saveSet(vals, btn){
+  if(btn) btn.disabled=true;
+  try{ renderSettings(await rcall('saveSettings', vals)); toast('Настройки сохранены', true); }
+  catch(e){ const msg=e.message||String(e); toast(msg);
+    const d=(S.setDefs||[]).find(x=>msg.indexOf('«'+x.label+'»')>=0), el=d&&document.getElementById('s_'+d.key);
+    if(el){ el.classList.add('bad'); el.focus(); }
+    if(btn) btn.disabled=false; }
+}
+document.addEventListener('change', e=>{ if(e.target.dataset && e.target.dataset.skey && e.target.type==='checkbox') e.target.dispatchEvent(new Event('input',{bubbles:true})); });
+document.addEventListener('input', e=>{
+  if(e.target.id==='monthName'){ const v=e.target.value.trim(); if($('mn1')) $('mn1').textContent=v; if($('mn2')) $('mn2').textContent=v+'о'; return; }
+  const i=e.target; if(!i.dataset || !i.dataset.skey) return;
+  i.classList.remove('bad');
+  S.setDirty = (S.setDefs||[]).some(x=>setChanged(x, document.getElementById('s_'+x.key)));
+  if($('setSave')) $('setSave').disabled=!S.setDirty; if($('setReset')) $('setReset').style.display=S.setDirty?'inline-block':'none';
+  if($('setMsg')) $('setMsg').textContent=S.setDirty?'Есть несохранённые изменения':'';
+  setTabDirty();
+});
+window.addEventListener('beforeunload', e=>{ if(S.setDirty){ e.preventDefault(); e.returnValue=''; } });
+document.addEventListener('click', async e=>{
+  const b=e.target.closest('button'); if(!b) return;
+  if(b.dataset.view){ if(b.dataset.view!==S.view) setView(b.dataset.view); return; }
+  if(b.dataset.stab){ setTabShow(b.dataset.stab); return; }
+  if(b.id==='addOpen'){ addOpen(); return; }
+  if(b.id==='addClose'){ addClose(); return; }
+  if(b.id==='setSave'){ const vals={}; (S.setDefs||[]).forEach(d=>{ const el=document.getElementById('s_'+d.key); if(setChanged(d,el)) vals[d.key]=setVal(d,el); }); await saveSet(vals, b); return; }
+  if(b.id==='setReset'){ renderSettings(S.setDefs); return; }
+  if(b.dataset.sdef){ const d=S.setDefs.find(x=>x.key===b.dataset.sdef);
+    if(!confirm(`Вернуть «${d.label}» к значению по умолчанию (${setStr(d,d.def)}${d.unit?' '+d.unit:''})?`)) return;
+    await saveSet({ [d.key]: null }, b); return; }
+  if(b.dataset.txtprev){
+    // пример поста: случайные варианты «{а|б}» и «---» — как на сервере (postText_)
+    const el=document.getElementById('s_'+b.dataset.txtprev), out=document.querySelector(`[data-prev="${b.dataset.txtprev}"]`);
+    const vs=String(el&&el.value||'').split(/\n[ \t]*-{3,}[ \t]*\n/).map(x=>x.trim()).filter(Boolean);
+    let t=vs.length?vs[Math.floor(Math.random()*vs.length)]:'';
+    t=t.replace(/\{([^{}]*\|[^{}]*)\}/g,(m,x)=>{ const o=x.split('|'); return o[Math.floor(Math.random()*o.length)]; });
+    if(out) out.textContent=t.replace(/<[^>]+>/g,''); return; }
+  if(b.id==='pbTest'){ b.disabled=true; const t=b.textContent; b.textContent='Проверяю…';
+    try{ toast(await rcall('testAnnounce'), true); }catch(err){ toast(err.message||String(err)); }
+    b.disabled=false; b.textContent=t; return; }
+  if(b.id==='monthPreview'){
+    const name=($('monthName').value||'').trim(); b.disabled=true; const t=b.textContent; b.textContent='Проверяю…';
+    try{
+      const p=await rcall('newMonthPreview', name);
+      const list=p.keep.length ? p.keep.slice(0,12).map((x,i)=>`  ${i+1}. ${x}`).join('\n')+(p.keep.length>12?`\n  … и ещё ${p.keep.length-12}`:'') : '  (очередь пуста)';
+      const ok=confirm(`Начать новый месяц?\n\n• В архив «${p.name}» и «${p.total}»: ${p.rated} оценённых треков${p.skipped?` (+${p.skipped} пропущенных без оценки — останутся только в архиве)`:''}.\n• Останутся в «Актуальном» (${p.keep.length}):\n${list}\n• Номера, счётчик стрима и голоса из бота начнутся заново (голоса прошлого месяца — в «Голоса бота ${p.name}»).\n\nАрхив создаётся до очистки, данные не потеряются.`);
+      if(ok){ b.textContent='Переношу…';
+        const r=await rcall('newMonth', name), m=(r&&r.monthDone)||{};
+        toast(`Новый месяц начат: архив «${m.name||name}» и «${m.total||name+'о'}»${m.keep?', в очереди '+m.keep.length:''}`, true); loadSettings(); }
+    }catch(err){ toast(err.message||String(err)); }
+    finally{ b.disabled=false; b.textContent=t; }
+    return; }
+});
+
 (async function(){
   try{
     S.db = await NNC.open();
     S.me = await NNC.signIn(S.db);
   }catch(e){ $('err').hidden=false; $('err').textContent = e.message||String(e); return; }
   const me=S.me;
+  $('views').hidden = !me.adm;
   $('me').innerHTML = esc(me.judge) + (me.adm?'<small>ведущий</small>':me.guest?'<small>гость</small>':'');
   if(S.db.kind==='mock' || NNC.ROOT){
     $('demo').hidden=false;
