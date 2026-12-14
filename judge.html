@@ -1,0 +1,621 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>НоуНейм Чарт — судейская (живая)</title>
+<link rel="stylesheet" href="assets.css">
+<script src="config.js?v=8"></script>
+<script src="live.js?v=8"></script>
+<style>
+  :root{
+    --bg:#0b0416; --panel:rgba(26,10,56,.86); --panel2:#24104c; --line:#3a1d6e;
+    --text:#f4efff; --muted:#a897cf; --accent:#a970ff; --accent-hi:#c6a2ff; --ink:#140629;
+    --warn:#ff5f7e; --ok:#6ef0b0; --glow:0 0 0 1px rgba(169,112,255,.55),0 6px 22px -6px rgba(145,70,255,.75);
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;color:var(--text);font:15px/1.4 'Russo One',system-ui,sans-serif;font-synthesis:none}
+  body{background:radial-gradient(1200px 600px at 10% -10%,#3b0f86 0%,transparent 60%),radial-gradient(900px 500px at 110% 10%,#2a0a63 0%,transparent 55%),var(--bg);
+       background-attachment:fixed;min-height:100vh}
+  button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
+  .wrap{max-width:780px;margin:0 auto;padding:16px 16px 60px}
+  header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px;flex-wrap:wrap}
+  .logo{display:flex;align-items:center;gap:10px}
+  .logo .disc{width:42px;height:42px;flex:none;background:var(--logo,none) center/contain no-repeat;filter:drop-shadow(0 0 10px rgba(145,70,255,.5))}
+  .logo .w{font-family:'Mazut SP','Russo One',sans-serif;font-size:26px;line-height:1;text-shadow:0 0 18px rgba(169,112,255,.6)}
+  .logo .p{font-size:11px;font-weight:800;letter-spacing:.12em;padding:4px 8px;border-radius:6px;background:var(--accent);color:var(--ink)}
+  .hr{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .me{background:var(--panel2);border:1px solid var(--line);border-radius:999px;padding:6px 14px}
+  .me small{font-size:10px;color:var(--accent-hi);margin-left:6px;text-transform:uppercase;letter-spacing:.06em}
+  .net{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:6px}
+  .net i{width:9px;height:9px;border-radius:50%;background:var(--warn)}
+  .net.on i{background:var(--ok);box-shadow:0 0 8px var(--ok)}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:16px;margin-bottom:14px}
+  .muted{color:var(--muted)}
+  h3{margin:0 0 10px;font-size:15px;color:var(--accent-hi);font-weight:400;letter-spacing:.04em;text-transform:uppercase}
+  .badge{display:inline-block;font-size:11px;text-transform:uppercase;letter-spacing:.06em;padding:3px 8px;border-radius:6px;background:var(--panel2);color:var(--accent-hi);margin-right:6px;border:1px solid var(--line)}
+  .badge.dn{background:linear-gradient(135deg,#ffe08a,#ffb347);color:#2a1300;border-color:transparent}
+  .badge.off{background:var(--warn);color:#fff;border-color:transparent}
+  .artist{font-size:14px;color:var(--muted);margin-top:10px}
+  .title{font-size:26px;line-height:1.12;margin-top:2px;word-break:break-word}
+  .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px}
+  .btn{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:9px 14px;color:var(--text)}
+  .btn:hover{border-color:var(--accent)}
+  .btn.primary{background:linear-gradient(135deg,#8b45ff,#b27dff);color:#fff;border-color:transparent;box-shadow:var(--glow)}
+  .btn.on{background:rgba(139,69,255,.35);border-color:var(--accent)}
+  .btn.live.on{background:#d8264d;border-color:#ff5f7e;color:#fff;box-shadow:0 0 14px rgba(255,60,100,.6)}
+  .btn.sm{padding:6px 10px;font-size:13px}
+  .crit{padding:12px 0;border-top:1px solid var(--line)}
+  .crit:first-child{border-top:0;padding-top:0}
+  .crit-h{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:8px}
+  .crit-hint{font-size:12px;color:var(--muted)}
+  .crit-val{color:var(--accent-hi);font-size:18px;min-width:2ch;text-align:right}
+  .scale{display:grid;grid-template-columns:repeat(10,1fr);gap:5px}
+  .scale button{height:42px;border-radius:10px;background:var(--panel2);border:1px solid var(--line);transition:transform .08s}
+  .scale button:active{transform:scale(.94)}
+  .scale button.lte{background:#35196b;border-color:#4a2690}
+  .scale button.on{background:linear-gradient(135deg,#8b45ff,#c08dff);color:#fff;border-color:transparent;box-shadow:var(--glow)}
+  .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:4px}
+  .stat{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:10px;text-align:center;font-size:12px;color:var(--muted)}
+  .stat b{display:block;font-size:24px;color:var(--accent-hi);font-weight:400}
+  .jury{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+  .tj{font-size:13px;padding:4px 10px;border-radius:999px;border:1px solid var(--line);background:var(--panel2);color:var(--muted)}
+  .tj.part{color:var(--text);border-color:var(--accent)}
+  .tj.done{color:var(--ink);background:var(--accent-hi);border-color:var(--accent-hi)}
+  .tj.off{opacity:.45;text-decoration:line-through}
+  .item{display:flex;align-items:center;gap:10px;padding:9px 6px;border-top:1px solid var(--line)}
+  .item:first-child{border-top:0}
+  .item.cur{background:linear-gradient(90deg,rgba(169,112,255,.2),transparent);border-radius:10px}
+  .item .n{width:2.5ch;color:var(--muted);font-size:13px;text-align:right;flex:none}
+  .item .t{flex:1;min-width:0}
+  .item .t div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .item .t small{color:var(--muted)}
+  input.txt{flex:1;min-width:160px;font:inherit;color:var(--text);background:rgba(10,3,24,.6);border:1px solid var(--accent);border-radius:10px;padding:9px 12px;outline:none}
+  .toast{position:fixed;left:50%;top:16px;transform:translateX(-50%);background:var(--warn);color:#fff;padding:10px 16px;border-radius:10px;display:none;z-index:9;max-width:90vw}
+  .toast.ok{background:var(--ok);color:#06241a}
+  .demo{border:1px dashed #ffb347;background:rgba(255,180,70,.07)}
+  .demo a{color:#ffd79a;margin-right:10px}
+  .lat{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums;text-transform:none;letter-spacing:0}
+  .lat.bad{color:var(--warn)}
+  .curhead{display:flex;gap:14px;align-items:flex-start}
+  .cover{width:96px;height:96px;flex:none;border-radius:12px;background:var(--panel2) center/cover no-repeat;border:1px solid var(--line);position:relative;display:flex;align-items:center;justify-content:center;text-align:center;font-size:11px;color:#fff}
+  .cover.none{display:none}
+  .cover.hid{filter:grayscale(1) brightness(.55)}
+  .desc{margin-top:10px;padding:10px 12px;border-left:3px solid var(--accent);background:rgba(169,112,255,.08);border-radius:0 10px 10px 0;font-size:14px;white-space:pre-wrap}
+  .badge.sn{color:var(--text)}
+  #playerBox audio{width:100%;margin-top:12px}
+  #playerBox iframe{width:100%;border:0;border-radius:10px;margin-top:12px}
+  .pnote{font-size:12px;margin-top:6px;color:var(--muted)}
+  .pnote.bad{color:var(--warn)}
+  .qa{display:flex;gap:4px;flex:none;align-items:center}
+  .qa select{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:5px 4px;font-size:12px;max-width:118px}
+  .qa .btn.sm{padding:5px 8px}
+  .busy{opacity:.5;pointer-events:none}
+  .vote{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px}
+  .vstat{font-size:13px}
+  .cp{margin-top:12px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:rgba(45,212,191,.06)}
+  .cp .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+  .cp .chips span{font-size:12px;padding:4px 8px;border-radius:8px;border:1px solid var(--line)}
+  .cp .chips span.win{border-color:#5fe3c0}
+  .cp select{max-width:420px;padding:6px 8px;border-radius:8px;background:var(--panel2);color:inherit;border:1px solid var(--line)}
+  .invite{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px}
+  .invite input{flex:1;min-width:220px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:7px 9px;color:var(--text);font-size:12px}
+  .hl{font-size:12px;color:var(--muted);margin-top:10px}
+  .hl b{font-weight:400;color:var(--text)}
+  .hl .bad{color:var(--warn)}
+  [hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="logo"><div class="disc"></div><div class="w">НоуНейм Чарт</div><div class="p">LIVE</div></div>
+    <div class="hr"><span class="net" id="net"><i></i><span>подключение…</span></span><span class="me" id="me">…</span></div>
+  </header>
+
+  <div class="card demo" id="demo" hidden>
+    <b>Проверочный режим</b> <span class="muted" id="demoWhat"></span>
+    <div class="row">
+      <button class="btn sm" id="seed">Заполнить демо-треками</button>
+      <button class="btn sm" id="seedReal" hidden>Взять настоящие треки (копия таблицы)</button>
+      <span id="who"></span>
+    </div>
+    <div class="row" id="typeRow" hidden><span class="muted">Тип текущего трека (оформление на оверлее):</span><span id="types"></span>
+    </div>
+  </div>
+
+  <div class="card" id="err" hidden></div>
+
+  <div class="card" id="curCard">
+    <div id="curHead" class="muted">Сейчас ничего не играет</div>
+    <div id="playerBox"></div>
+    <div id="voteBox"></div>
+    <div id="chatBox"></div>
+    <div class="row" id="admNext" hidden><button class="btn primary" id="nextBtn">Взять первый из очереди</button></div>
+    <div class="row" id="admCur" hidden>
+      <button class="btn sm" id="nextBtn2">Следующий трек →</button>
+      <button class="btn sm" id="popBtn" title="Поп-трек: одна оценка вместо ТЭМПО, в чарт не идёт">Поп</button>
+      <button class="btn sm" id="hideBtn">Спрятать карточку</button>
+      <button class="btn sm" id="coverBtn">Скрыть обложку</button>
+      <button class="btn sm" id="stopBtn">Убрать трек со стрима</button>
+    </div>
+  </div>
+
+  <div class="card" id="scoreCard" hidden>
+    <h3>Ваши оценки</h3>
+    <div id="crits"></div>
+  </div>
+
+  <div class="card" id="sumCard" hidden>
+    <h3>Итог по треку <span class="lat" id="lat"></span> <span class="lat" id="sheet"></span></h3>
+    <div class="stats">
+      <div class="stat"><b id="sPts">—</b>баллов</div>
+      <div class="stat"><b id="sSo">—</b>средняя</div>
+      <div class="stat"><b id="sRank">—</b>место</div>
+    </div>
+    <div class="jury" id="jury"></div>
+  </div>
+
+  <div class="card" id="guestCard" hidden>
+    <h3>Ваше имя на стриме</h3>
+    <div class="row"><input class="txt" id="gName" maxlength="24" placeholder="Как вас подписать"><button class="btn" id="gSave">Сохранить</button></div>
+  </div>
+
+  <div class="card" id="admCard" hidden>
+    <h3>Ведущий</h3>
+    <div class="row">
+      <button class="btn live" id="liveBtn">Мы в эфире</button>
+    </div>
+    <div class="muted" style="margin-top:12px;font-size:13px">Жюри сегодня:</div>
+    <div class="jury" id="activeJ"></div>
+    <div class="vote"><span class="muted">Оценено за этот стрим:</span><b id="smN">0</b><button class="btn" id="endBtn">🏁 Завершить стрим</button></div>
+    <div id="cpStartBox"></div>
+    <div id="invBox"></div>
+    <div class="hl" id="health"></div>
+  </div>
+
+  <div class="card" id="queueCard">
+    <h3>Очередь <button class="btn sm" id="importBtn" hidden title="Забрать новые заявки из бота и пересчитать очередь">↻ Заявки из бота</button></h3>
+    <div id="queue" class="muted">…</div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const fmt = (v,d) => (v==null||v===''||v==='-') ? '—' : (Math.round(v*10**d)/10**d).toString().replace('.',',');
+function toast(msg, ok){ const t=$('toast'); t.textContent=msg; t.className='toast'+(ok?' ok':''); t.style.display='block'; clearTimeout(toast.h); toast.h=setTimeout(()=>t.style.display='none', ok?1400:4000); }
+
+const S = { db:null, me:null, cfg:{}, live:{}, tracks:{}, sc:null, done:null, vw:null, k:null, offs:[], priv:null, cover:null, playerK:null };
+const PRIO = ['ДОНАТ','За баллы','За опус-коины'];   // как CONFIG.PRIORITY_TYPES
+
+/** Действие старой панели (Apps Script): таблица меняется, новое состояние приходит из базы само. */
+function act(fn, args, okMsg, el){
+  if(!NNC.live()) return fake(fn, args, okMsg);
+  if(el) el.classList.add('busy');
+  return NNC.call(fn, ...args).then(()=>{ if(okMsg) toast(okMsg, true); })
+    .catch(e=>toast(e.message||String(e))).finally(()=>{ if(el) el.classList.remove('busy'); });
+}
+
+/** Проверочный режим: те же кнопки меняют только песочницу (тип и место в очереди), таблицу — нет. */
+function fake(fn, args, okMsg){
+  if(['setPriority','setPop','clearPriority','moveTrack'].indexOf(fn)<0) return Promise.resolve(toast('В проверочном режиме таблица не меняется'));
+  const byRow = r => Object.keys(S.tracks).find(k=>S.tracks[k].row===r);
+  const k = byRow(args[0]), t = k && S.tracks[k], m = {};
+  if(!t) return Promise.resolve(toast('Трек не найден'));
+  if(fn==='setPriority' || fn==='setPop'){
+    const to = fn==='setPop' ? (args[2] ? 'Поп' : (t.wasType||'Бот ТГ')) : args[2];
+    m['pub/tracks/'+k+'/type'] = to; m['pub/tracks/'+k+'/pop'] = to==='Поп';
+    if(PRIO.indexOf(t.type)<0 && t.type!=='Поп') m['pub/tracks/'+k+'/wasType'] = t.type||'Бот ТГ';
+  } else if(fn==='clearPriority'){ m['pub/tracks/'+k+'/type'] = t.wasType||'Бот ТГ'; }
+  else if(fn==='moveTrack'){
+    const Q = queueKeys().filter(x=>x!==k), b = args[2] ? byRow(args[2]) : null;
+    Q.splice(b ? Q.indexOf(b) : Q.length, 0, k);
+    Q.forEach((x,i)=>{ if(S.tracks[x].q!==i+1) m['pub/tracks/'+x+'/q'] = i+1; });
+  } else return Promise.resolve(toast('В проверочном режиме таблица не меняется'));
+  return S.db.update(m).then(()=>{ toast(fn==='moveTrack' ? 'Перемещено (песочница)' : 'Тип изменён (песочница — очередь сама не пересчитывается)', true); }).catch(e=>toast(e.message||String(e)));
+}
+
+/* ---------- ведущий: голосование, «Трек из чата», стрим, гость ---------- */
+const mmss = s => { s=Math.max(0,Math.round(s)); return Math.floor(s/60)+':'+String(s%60).padStart(2,'0'); };
+S.adm = null;   // то, что Apps Script отдаёт ведущему по запросу (fbAdmin_): Twitch, заявки из чата, гость, задачи
+function loadAdm(){
+  if(!S.me || !S.me.adm || !NNC.live() || loadAdm.busy) return;
+  loadAdm.busy = true;
+  NNC.api('adm', { key: NNC.myKey() }).then(a=>{ S.adm=a; cpWatch(); render(); }).catch(e=>console.warn('adm', e)).finally(()=>{ loadAdm.busy=false; });
+}
+const twOn = () => !!(S.adm && S.adm.health && S.adm.health.tw!=null);
+function voteOf(){ const v=S.live.vote; return v && S.k && v.k===S.k ? v : null; }
+function voteHtml(){
+  const v=voteOf(), on=v&&v.active, t=S.tracks[S.k];
+  if(!t) return '';
+  const left = v && v.ends ? (v.ends-Date.now())/1000 : 0;
+  const lv = on && v.live && v.live.n ? v.live : null;
+  const prog = on ? `<span class="vstat"><b>Зрители голосуют:</b> ${esc(v.crit)} <span class="muted">(${(v.step||0)+1}/${v.steps})</span> · <span data-vleft>${left>0?mmss(left):'подсчёт…'}</span>${lv?` · ${lv.n} гол., сейчас <b>${fmt(lv.avg,1)}</b>`:''}</span>`
+    : (v ? `<span class="vstat muted">Зрители проголосовали: ${(v.votes||[]).length?Math.max(...v.votes):0} чел.</span>` : '');
+  if(!S.me.adm) return prog ? `<div class="vote">${prog}</div>` : '';
+  const tw = twOn() || !NNC.live(), noPolls = S.adm && S.adm.health && S.adm.health.tw!=null && S.adm.health.twPolls===false;
+  return `<div class="vote">${on ? `<button class="btn" id="voteStop">■ Остановить голосование</button>`
+      : `<button class="btn ${tw?'primary':''}" id="voteStart" ${tw?'':'disabled title="Сначала подключите Twitch в меню таблицы"'}>🗳 ${v?'Голосование зрителей заново':'Голосование зрителей'}</button>`}${prog}
+    ${on && v.err ? `<span class="vstat" style="color:var(--warn)">${esc(v.err)}</span>` : ''}
+    ${!on && noPolls ? `<span class="vstat" style="color:var(--warn)">Twitch пока не разрешил голосования: в таблице меню «НоуНейм Чарт → Twitch: обновить разрешения (голосования)…»</span>` : ''}</div>`;
+}
+
+/* «Трек из чата»: сообщения читает вкладка ведущего (как старая панель), заявки с никами видит только ведущий */
+const CP = { ws:null, ok:false, want:false, buf:[], sending:false, row:0, spinKey:'', spinEnd:0 };
+function cpData(){ const pub=S.live.chat; if(!pub) return null; const a=S.adm&&S.adm.chat; return a && a.id===pub.id ? Object.assign({}, pub, a, { until: pub.until }) : pub; }
+function cpWatch(){
+  const c=cpData(), on=!!(S.me && S.me.adm && NNC.live() && c && c.phase==='collect' && c.chan);
+  if(on && !CP.ws) cpConnect(c.chan);
+  if(!on && CP.ws){ CP.want=false; const ws=CP.ws; CP.ws=null; CP.ok=false; try{ ws.close(); }catch(e){} cpFlush(); }
+}
+function cpConnect(chan){
+  CP.want=true; CP.ok=false;
+  let ws; try{ ws=new WebSocket('wss://irc-ws.chat.twitch.tv:443'); }catch(e){ toast('Не удалось подключиться к чату Twitch: '+e.message); return; }
+  CP.ws=ws;
+  ws.onopen=()=>{ ws.send('CAP REQ :twitch.tv/tags'); ws.send('PASS SCHMOOPIIE'); ws.send('NICK justinfan'+Math.floor(10000+Math.random()*80000)); ws.send('JOIN #'+String(chan).toLowerCase()); };
+  ws.onmessage=ev=>String(ev.data).split('\r\n').forEach(l=>cpLine(ws,l));
+  ws.onclose=()=>{ if(CP.ws===ws){ CP.ws=null; CP.ok=false; if(CP.want) setTimeout(cpWatch, 2000); } };
+}
+/** «!трек», «#трек», «!трекизчата», «!track»… — как CP_CMD_RE в Code.gs */
+function cpIsCmd(t){ return /^[!#\/]\s*(?:трек|track)(?:[\s_-]*(?:из|from)?[\s_-]*(?:чата|чарта|chat))?(?=$|[\s:,.—–-])/i.test(t); }
+function cpLine(ws, line){
+  if(!line) return;
+  if(line.indexOf('PING')===0){ try{ ws.send('PONG :tmi.twitch.tv'); }catch(e){} return; }
+  if(/ 366 /.test(line)){ if(!CP.ok){ CP.ok=true; render(); } return; }
+  const m=line.match(/^(?:@(\S+) )?:(\w+)!\S+ PRIVMSG #\S+ :(.*)$/); if(!m) return;
+  const c=cpData(); if(!c || c.phase!=='collect' || Date.now()>(c.until||0)+1000) return;
+  const tags={}; (m[1]||'').split(';').forEach(kv=>{ const i=kv.indexOf('='); if(i>0) tags[kv.slice(0,i)]=kv.slice(i+1); });
+  const text=m[3].replace(/^\u0001ACTION |\u0001$/g,'').trim(), cmd=String(c.cmd||'').toLowerCase();
+  if(!(cmd && text.toLowerCase().indexOf(cmd)===0) && !cpIsCmd(text)) return;
+  CP.buf.push({ u:m[2], n:(tags['display-name']||m[2]).replace(/\\s/g,' '), text });
+}
+async function cpFlush(){
+  if(!CP.buf.length || CP.sending) return;
+  const b=CP.buf.splice(0); CP.sending=true;
+  try{ await NNC.call('chatPickAdd', b); loadAdm(); }
+  catch(e){ CP.buf.unshift(...b); }   // сервер занят — дошлём со следующей пачкой
+  finally{ CP.sending=false; }
+}
+function cpEntry(e){ return `${e.a?esc(e.a)+' — ':''}${esc(e.t)}`; }
+function cpNorm(x){ return String(x||'').toLowerCase().replace(/ё/g,'е').replace(/[^a-zа-я0-9]+/g,''); }
+/** Заявка уже есть в очереди (или играет) — включаем её строку, без дубля. */
+function cpMatch(e){
+  const full=cpNorm((e.a||'')+' '+(e.t||'')), T=cpNorm(e.t), A=cpNorm(e.a);
+  if(!full) return null;
+  const cand=Object.keys(S.tracks).map(k=>S.tracks[k]).filter(t=>t.q || t===S.tracks[S.k]);
+  return cand.find(t=>{ const tt=cpNorm(t.title), ta=cpNorm(t.artist); if(!tt) return false;
+      if(A) return tt===T && (!ta || ta===A);
+      return full===tt || full===ta+tt || full===tt+ta || (tt.length>=3 && full.indexOf(tt)>=0 && (!ta || full.indexOf(ta)>=0)); }) || null;
+}
+function cpQLabel(t){ return t.q ? '№ '+t.q+' в очереди' : 'сейчас играет'; }
+function chatHtml(){
+  const c=cpData();
+  if(!S.me.adm) return c ? `<div class="vote"><span class="vstat">💬 Трек из чата: ${c.phase==='collect'?'зрители присылают треки':(c.phase==='spin'?'крутится колесо':'никто не прислал')}</span></div>` : '';
+  if(!c) return '';
+  const list = (c.entries||[]).length ? `<div class="muted" style="font-size:12px;margin-top:8px">Заявки:</div><div class="chips">${c.entries.slice().reverse().map(e=>{ const m=cpMatch(e), win=c.phase==='spin'&&c.winner&&e.n===c.winner.n;
+      return `<span class="${win?'win':''}"><b>${esc(e.n)}</b>: ${cpEntry(e)}${m?` <span style="color:#5fe3c0">· ${esc(cpQLabel(m))}</span>`:''}</span>`; }).join('')}</div>` : '';
+  if(c.phase==='collect'){ const left=(c.until-Date.now())/1000;
+    return `<div class="cp"><b>💬 Трек из чата</b> <span class="muted">осталось <b data-cpleft>${left>0?mmss(left):'подсчёт…'}</b> · заявок: <b>${c.n||0}</b> · ${CP.ok?'<span style="color:#5fe3c0">чат подключён</span>':'подключаюсь к чату…'}</span>
+      <div class="muted" style="font-size:12px;margin-top:4px">В чат: «${esc(c.cmd)} Исполнитель — Название». Сообщения читает эта вкладка — не закрывайте её до конца сбора.</div>${list}
+      <div class="row"><button class="btn primary" id="cpSpin" ${c.n?'':'disabled'}>🎡 Крутить сейчас</button><button class="btn" id="cpCancel">Отмена</button></div></div>`; }
+  if(c.phase==='empty') return `<div class="cp"><b>💬 Трек из чата:</b> <span class="muted">никто не прислал трек</span>
+      <div class="row"><button class="btn primary" id="cpStart">Собрать ещё раз</button><button class="btn" id="cpCancel">Закрыть</button></div></div>`;
+  // колесо: показываем результат, когда оно докрутится на стриме
+  const k=c.id+'|'+c.spin; if(CP.spinKey!==k){ CP.spinKey=k; CP.spinEnd = c.spunAt ? c.spunAt + (c.spinMs||0) : 0; }
+  const w=c.winner||{}, done=!CP.spinEnd || Date.now()>=CP.spinEnd, m=done?cpMatch(w):null;
+  const acc = m ? `<button class="btn primary" data-cpacc="${m.row}" ${done?'':'disabled'}>▶ Слушаем: ${esc(m.artist)} — ${esc(m.title)} (${esc(cpQLabel(m))})</button><button class="btn" data-cpacc="0" ${done?'':'disabled'}>Добавить как новый трек</button>`
+    : `<button class="btn primary" data-cpacc="0" ${done?'':'disabled'}>▶ Слушаем этот трек</button>`;
+  const q=queueKeys().map(x=>S.tracks[x]).filter(t=>!m || t.row!==m.row);
+  if(CP.row && !q.some(t=>t.row===CP.row)) CP.row=0;
+  const fromQ = done && q.length ? `<div class="row"><span class="muted" style="font-size:13px">${m?'Или другой трек из очереди':'Этот трек уже есть в очереди?'}</span>
+      <select id="cpQSel"><option value="0">— выберите трек из очереди —</option>${q.map(t=>`<option value="${t.row}" ${CP.row===t.row?'selected':''}>${esc(t.artist||'')}${t.artist?' — ':''}${esc(t.title||'')} (${esc(cpQLabel(t))})</option>`).join('')}</select>
+      <button class="btn" data-cpacc="${CP.row||0}" data-fromq="1" ${CP.row?'':'disabled'}>▶ Слушаем выбранный</button></div>` : '';
+  return `<div class="cp"><b>💬 Трек из чата:</b> ${done?`выпало — <b>${cpEntry(w)}</b> <span class="muted">от ${esc(w.n)}</span>`:'<span class="muted">🎡 колесо крутится…</span>'} <span class="muted">· участников: ${c.n||0}</span>
+      <div class="row">${acc}<button class="btn" id="cpSpin" ${done&&(c.names||[]).length>1?'':'disabled'}>🎡 Крутить ещё раз</button><button class="btn" id="cpCancel">Отмена</button></div>${fromQ}${list}</div>`;
+}
+function inviteHtml(){
+  const inv=S.adm && S.adm.invite;
+  if(!inv) return `<div class="invite"><button class="btn" id="invite">✉ Пригласить гостя</button><span class="muted">Ссылка на ${S.adm&&S.adm.hours||12} ч — гость сам впишет имя.</span></div>`;
+  const url = location.origin + location.pathname + '?key=' + inv.key;
+  const until = new Date(inv.exp).toLocaleString('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+  return `<div class="invite"><input readonly id="invUrl" value="${esc(url)}"><button class="btn primary" id="copyInv">Копировать</button><button class="btn" id="revoke">Отозвать</button>
+    <span class="muted">Ссылка гостя работает до ${esc(until)}. Новая ссылка отменяет старую.</span></div>`;
+}
+function healthHtml(){
+  const h=S.adm && S.adm.health; if(!h) return NNC.live() ? 'Фоновые задачи: загружаю…' : 'В проверочном режиме Twitch, донаты и бот не подключаются.';
+  const lv=h.live, strict=lv && lv.age>120;
+  const ago = (s, max) => s==null ? null : s<0 ? '<span class="bad">ещё ни разу</span>' : (s>max?'<span class="bad">':'<b>') + (s<90 ? s+' с' : Math.round(s/60)+' мин') + ' назад' + (s>max?'</span>':'</b>');
+  return [ h.da!=null ? 'донаты: ' + ago(h.da, strict?180:4500) : null, 'заявки из бота: ' + ago(h.imp, strict?240:4500), h.tw!=null ? 'Twitch: ' + ago(h.tw, strict?180:4500) : 'Twitch не подключён' ]
+    .filter(Boolean).join(' · ') + (lv ? ` · в эфире, выключится само в ${new Date(Date.now()+lv.left*1000).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'})}` : '');
+}
+setInterval(()=>{
+  cpFlush();
+  const v=voteOf(); if(v && v.active){ const s=(v.ends-Date.now())/1000; document.querySelectorAll('[data-vleft]').forEach(e=>e.textContent=s>0?mmss(s):'подсчёт…'); }
+  const c=cpData(); if(c && c.phase==='collect'){ const s=(c.until-Date.now())/1000; document.querySelectorAll('[data-cpleft]').forEach(e=>e.textContent=s>0?mmss(s):'подсчёт…'); }
+  if(CP.spinEnd && Date.now()>=CP.spinEnd && !CP.shown){ CP.shown=true; render(); }
+  if(CP.spinEnd && Date.now()<CP.spinEnd) CP.shown=false;
+}, 1000);
+// пока идёт голосование или «Трек из чата», ведущий подтягивает ход чаще: голоса Twitch и заявки приходят через Apps Script
+setInterval(()=>{ if(!S.me || !S.me.adm || !NNC.live()) return; const v=voteOf(), c=S.live.chat;
+  if((v && v.active) || (c && (c.phase==='collect' || c.phase==='spin'))){ NNC.tick(); loadAdm(); } }, 4000);
+setInterval(loadAdm, 30000);
+
+/* ---------- плеер ---------- */
+const audio = new Audio(); audio.preload='auto';
+let blobUrl=null;
+function pnote(text, bad){ const n=$('pNote'); if(n){ n.textContent=text||''; n.className='pnote'+(bad?' bad':''); } }
+function renderPlayer(){
+  const k = S.k, m = S.priv && S.priv.media;
+  const key = k ? k + '|' + JSON.stringify(S.priv) : null;   // и «ещё не загрузилось» → «загрузилось», и смена ссылки
+  if(key===S.playerK) return;
+  S.playerK = key;
+  audio.pause(); audio.removeAttribute('src'); audio.load(); if(blobUrl){ URL.revokeObjectURL(blobUrl); blobUrl=null; }
+  const box=$('playerBox');
+  if(!k){ box.innerHTML=''; return; }
+  if(!m){ box.innerHTML = S.priv===null ? '' : (S.priv.link ? `<div class="row"><a class="btn primary" href="${esc(S.priv.link)}" target="_blank" rel="noopener">▶ Слушать (откроется вкладка)</a></div>` : '<div class="row muted">Нет ссылки на трек</div>'); return; }
+  if(m.kind==='audio'){
+    box.innerHTML = `<audio id="pA" controls></audio><div class="row" style="margin-top:4px"><a class="btn sm" href="${esc(m.src)}" target="_blank" rel="noopener">↓ Скачать</a></div><div class="pnote" id="pNote"></div>`;
+    const el=$('pA'); el.src=m.src; const v=parseFloat(localStorage.getItem('nnc-vol')); el.volume=isFinite(v)?v:0.9;
+    el.addEventListener('volumechange', ()=>{ if(!fade.on) localStorage.setItem('nnc-vol', el.volume); });
+    fadeReset();
+    // конец первого прослушивания: громкость плавно уходит до уровня из настроек (FADE_LEVEL/FADE_SECONDS), как в старой панели
+    el.addEventListener('timeupdate',()=>{ const d=el.duration, F=fadeCfg().s; if(!fade.quiet && isFinite(d) && d>F*2 && d-el.currentTime<=F && !el.paused) goQuiet(el,false); });
+    el.addEventListener('ended',()=>{ if(!fade.quiet) goQuiet(el,true); if(fade.loop){ el.currentTime=0; el.play().catch(()=>{}); } });
+    $('playerBox').querySelector('.row').insertAdjacentHTML('afterbegin', `<button class="btn sm ${fade.loop?'on':''}" id="pLoop" title="Зациклить трек">🔁 Повтор</button>`);
+    // файл через сервер целиком — тогда работает перемотка (PuzzleBot отдаёт поток без неё)
+    if(NNC.live()){
+      const row = S.tracks[k] && S.tracks[k].row, want = key;
+      pnote('Догружаю файл для перемотки…');
+      NNC.call('getAudio', row).then(r=>{ const f = r && r.res; if(S.playerK!==want) return;
+        if(!f || f.error){ pnote(f && f.error || '', !(f && f.big)); return; }
+        const bin=atob(f.data), u=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) u[i]=bin.charCodeAt(i);
+        blobUrl=URL.createObjectURL(new Blob([u],{type:f.type}));
+        const t=el.currentTime, playing=!el.paused&&!el.ended; el.src=blobUrl;
+        el.addEventListener('loadedmetadata',()=>{ try{ el.currentTime=t; }catch(e){} if(playing) el.play().catch(()=>{}); }, {once:true});
+        pnote('');
+      }).catch(e=>pnote('Файл не догрузился: ' + (e.message||e), true));
+    }
+  } else if(m.kind==='frame'){
+    box.innerHTML = `<iframe src="${esc(m.src)}" height="${m.h||166}" allow="autoplay; encrypted-media" loading="lazy"></iframe><div class="row"><a class="btn sm" href="${esc(m.open)}" target="_blank" rel="noopener">Открыть в источнике ↗</a></div>`;
+  } else if(m.kind==='link'){
+    box.innerHTML = `<div class="row"><a class="btn primary" href="${esc(m.open)}" target="_blank" rel="noopener">▶ Слушать (откроется вкладка)</a></div>`;
+  } else box.innerHTML = '<div class="row muted">Нет ссылки на трек</div>';
+}
+document.addEventListener('keydown',e=>{
+  const el=$('pA'); if(!el || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+  if(e.code==='Space'){ e.preventDefault(); el.paused ? el.play().catch(()=>{}) : el.pause(); }
+});
+const fade = { quiet:false, on:false, t:0, loop: localStorage.getItem('nnc-loop')==='1' };
+function fadeCfg(){ const f=(S.cfg&&S.cfg.fade)||{level:10,sec:4}; return { q:Math.max(0,Math.min(1,(+f.level||0)/100)), s:Math.max(0.5,+f.sec||4) }; }
+function fadeReset(){ fade.quiet=false; fade.on=false; clearInterval(fade.t); }
+function goQuiet(el, fast){
+  if(fade.quiet) return; fade.quiet=true; clearInterval(fade.t);
+  const F=fadeCfg(), from=el.volume, to=Math.min(from, F.q); if(from<=to) return;
+  const t0=performance.now(), dur=fast?600:F.s*1000; fade.on=true;
+  fade.t=setInterval(()=>{ const k=Math.min(1,(performance.now()-t0)/dur); el.volume=from+(to-from)*k; if(k>=1){ clearInterval(fade.t); fade.on=false; pnote('Тихо: ' + Math.round(el.volume*100) + '% — громкость можно вернуть'); } }, 50);
+}
+function loadCover(t){
+  const key = S.k + '|' + (t.cover||'');
+  if(S.cover && S.cover.key===key) return;
+  S.cover = { key, src:null };
+  NNC.cover({ row:t.row, title:t.title, cover:t.cover }).then(c=>{ if(S.cover.key===key){ S.cover.src = c && c.src || null; render(); } });
+}
+function queueKeys(){ return Object.keys(S.tracks).filter(k=>S.tracks[k].q && k!==S.k).sort((a,b)=>S.tracks[a].q-S.tracks[b].q); }
+function listen(k){ write({ 'pub/live/cur': k, 'pub/live/hidden': false, 'pub/live/coverHidden': false }); }
+
+/** Запись в базу: на экране — сразу, в базе — следом. Сбой показываем, но интерфейс не ждёт ответа. */
+function write(map, okMsg){
+  const t0 = performance.now();
+  return S.db.update(map).then(()=>{ $('lat').textContent = 'сохранено за ' + Math.round(performance.now()-t0) + ' мс'; if(okMsg) toast(okMsg, true);
+      // следом — в таблицу (Apps Script, фоном): страница его не ждёт
+      if(NNC.live()){ $('sheet').textContent='→ таблица…'; $('sheet').className='lat';
+        NNC.sync(S.k, (e)=>{ $('sheet').textContent = e ? 'таблица: ' + (e.message||e) : 'в таблице ✓'; $('sheet').className = e ? 'lat bad' : 'lat'; }); } })
+    .catch(e=>toast('Не сохранилось: ' + (e.message||e)));
+}
+
+function follow(k){
+  if(k===S.k) return;
+  S.offs.forEach(f=>f&&f()); S.offs=[]; S.k=k; S.sc=S.done=S.vw=null; S.priv=null;
+  if(!k) return render();
+  // ссылка, описание и плеер — только судьям (priv); оверлей и зрители их не видят
+  // в песочнице (?test) ссылки берём из настоящей базы: в test/ их нет, test/ читают все
+  const onPriv = S.db.onReal ? S.db.onReal.bind(S.db) : S.db.on.bind(S.db);
+  S.offs.push(onPriv('priv/tracks/'+k, v=>{ S.priv=v||{}; render(); }));
+  S.offs.push(S.db.on('pub/scores/'+k, v=>{ S.sc=v; render(); }));
+  S.offs.push(S.db.on('pub/done/'+k, v=>{ S.done=v; render(); }));
+  S.offs.push(S.db.on('pub/viewers/'+k, v=>{ S.vw=v; render(); }));
+}
+
+function render(){
+  const cfg=S.cfg||{}, live=S.live||{}, me=S.me, judges=cfg.judges||[];
+  const t = S.k && S.tracks[S.k];
+  const c = t ? NNC.card(cfg, S.k, t, S.sc, S.done, S.vw, S.tracks) : null;
+  // текущий трек
+  if(!t) $('curHead').innerHTML = '<span class="muted">Сейчас ничего не играет</span>';
+  else {
+    const dn = /донат/i.test(t.type||''), pv = S.priv||{};
+    loadCover(t);
+    const cv = S.cover && S.cover.src;
+    $('curHead').innerHTML = `<div class="curhead"><div class="cover ${cv?'':'none'} ${live.coverHidden?'hid':''}" ${cv?`style="background-image:url('${cv.replace(/'/g,'%27')}')"`:''}>${live.coverHidden&&cv?'скрыта<br>со стрима':''}</div><div style="min-width:0">`
+      + `${live.streamNo?`<span class="badge sn">${live.streamNo}-й за стрим</span>`:''}<span class="badge ${dn?'dn':''}">${dn?'★ ':''}${esc(t.type||'—')}</span>${pv.tg?`<span class="badge">${esc(pv.tg)}</span>`:''}${live.hidden?'<span class="badge off">карточка спрятана</span>':''}`
+      + `<div class="artist">${esc(t.artist)}</div><div class="title">${esc(t.title)}</div></div></div>`
+      + (pv.desc ? `<div class="desc">${esc(pv.desc)}</div>` : '');
+  }
+  renderPlayer();
+  const vh=voteHtml(); if($('voteBox').innerHTML!==vh) $('voteBox').innerHTML=vh;
+  const ch=chatHtml(); if($('chatBox').dataset.h!==ch){ $('chatBox').dataset.h=ch; $('chatBox').innerHTML=ch; }
+  $('admNext').hidden = !(me.adm && !t && queueKeys().length);
+  $('popBtn').textContent = t && NNC.isPop(t) ? '✓ Поп' : 'Поп';
+  $('popBtn').classList.toggle('on', !!(t && NNC.isPop(t)));
+  $('admCur').hidden = !(me.adm && t);
+  $('hideBtn').textContent = live.hidden ? 'Показать карточку' : 'Спрятать карточку';
+  $('hideBtn').classList.toggle('on', !!live.hidden);
+  $('coverBtn').textContent = live.coverHidden ? 'Вернуть обложку' : 'Скрыть обложку';
+  $('coverBtn').classList.toggle('on', !!live.coverHidden);
+  // оценки
+  const judging = !!(t && judges.indexOf(me.judge)>=0);
+  $('scoreCard').hidden = !judging; $('sumCard').hidden = !t;
+  if(judging){
+    const mine = c.scores[me.judge] || [];
+    const pop = NNC.isPop(t);
+    const scale = (ci, v) => { const has = v!==''&&v!=null;
+      return `<div class="scale">${[1,2,3,4,5,6,7,8,9,10].map(n=>`<button data-c="${ci}" data-v="${n}" class="${v===n?'on':(has&&n<v?'lte':'')}">${n}</button>`).join('')}</div>`; };
+    const html = pop
+      ? `<div class="crit"><div class="crit-h"><div><div>Поп — общая оценка</div><div class="crit-hint">в чарт месяца не идёт</div></div><div class="crit-val">${mine[0]===''?'':mine[0]}</div></div>${scale('pop', mine[0])}</div>`
+      : (cfg.criteria||[]).map((cr,ci)=>`<div class="crit"><div class="crit-h"><div><div>${esc(cr.name)}</div><div class="crit-hint">${esc(cr.hint||'')}</div></div><div class="crit-val">${mine[ci]===''?'':mine[ci]}</div></div>${scale(ci, mine[ci])}</div>`).join('');
+    if($('crits').innerHTML!==html) $('crits').innerHTML = html;
+  }
+  if(c){
+    $('sPts').textContent = c.total==='-' ? 'ПОП' : (typeof c.total==='number' ? Math.round(c.total) : '—');
+    $('sSo').textContent = fmt(c.so,1);
+    $('sRank').textContent = c.rank ? c.rank + ' / ' + c.maxRank : '—';
+    const act = live.active && live.active.length ? live.active : judges;
+    $('jury').innerHTML = judges.map(j=>{ const s=c.scores[j]||[], n=s.filter(v=>v!=='').length;
+      const lab=(cfg.labels||{})[j]||j;
+      return `<span class="tj ${c.done.indexOf(j)>=0?'done':(n?'part':'')} ${act.indexOf(j)<0?'off':''}">${esc(lab)}${n&&n<5?' · '+n+'/5':''}</span>`; }).join('');
+  }
+  // ведущий
+  $('admCard').hidden = !me.adm;
+  if(me.adm){
+    $('liveBtn').classList.toggle('on', !!live.onAir);
+    $('liveBtn').textContent = live.onAir ? '● Мы в эфире' : 'Мы в эфире';
+    const act = live.active && live.active.length ? live.active : judges;
+    const sm=live.stream||{rated:0};
+    $('smN').textContent = sm.rated||0; $('endBtn').disabled = !sm.rated; $('endBtn').classList.toggle('primary', !!(live.onAir||sm.rated));
+    const tw = twOn() || !NNC.live(), cf=(S.adm&&S.adm.chatCfg)||{};
+    const cs = live.chat ? '' : `<div class="vote"><button class="btn" id="cpStart" ${tw?'':'disabled title="Сначала подключите Twitch в меню таблицы"'}>💬 Трек из чата</button><span class="vstat muted">${cf.sec||60} с зрители пишут в чат «${esc(cf.cmd||'!трек')} Исполнитель — Название», потом колесо выберет один</span></div>`;
+    if($('cpStartBox').innerHTML!==cs) $('cpStartBox').innerHTML=cs;
+    const ih=inviteHtml(); if($('invBox').dataset.h!==ih){ $('invBox').dataset.h=ih; $('invBox').innerHTML=ih; }
+    $('health').innerHTML = healthHtml();
+    $('activeJ').innerHTML = judges.map(j=>`<button class="tj ${act.indexOf(j)>=0?'done':''}" data-act="${esc(j)}">${esc((cfg.labels||{})[j]||j)}</button>`).join('');
+  }
+  // проверочный режим: тип текущего трека — посмотреть оформление ДОНАТ / За баллы / опус-коины / Поп / Из чата
+  $('typeRow').hidden = !($('demo').hidden===false && t);
+  if(t) $('types').innerHTML = ['Бот ТГ','ДОНАТ','За баллы','За опус-коины','Поп','Из чата'].map(x=>`<button class="btn sm ${t.type===x?'on':''}" data-type="${esc(x)}">${esc(x)}</button>`).join(' ');
+  // гость
+  $('guestCard').hidden = !me.guest;
+  $('importBtn').hidden = !me.adm;
+  // очередь
+  const q = Object.keys(S.tracks).filter(k=>S.tracks[k].q || k===S.k).sort((a,b)=>(S.tracks[a].q||0)-(S.tracks[b].q||0));
+  $('queue').innerHTML = q.length ? q.map(k=>{ const x=S.tracks[k];
+    const prio = PRIO.indexOf(x.type)>=0;
+    return `<div class="item ${k===S.k?'cur':''}"><span class="n">${k===S.k?'▶':x.q}</span><div class="t"><div>${esc(x.artist)} — ${esc(x.title)}</div><small>${esc(x.type||'')}</small></div>`
+      + (me.adm && k!==S.k ? `<div class="qa" data-k="${esc(k)}">`
+          + `<button class="btn sm" data-mv="up" title="Выше">↑</button><button class="btn sm" data-mv="down" title="Ниже">↓</button>`
+          + `<select data-prio title="Приоритет"><option value="">${prio?'Снять приоритет':'Приоритет…'}</option>${PRIO.map(p=>`<option ${x.type===p?'selected':''}>${esc(p)}</option>`).join('')}</select>`
+          + `<button class="btn sm primary" data-listen="${esc(k)}">Слушаем</button></div>` : '') + '</div>'; }).join('')
+    : '<span class="muted">Очередь пуста</span>';
+}
+
+/** Оценка: в базу сразу; все 5 — судья «закончил» (на оверлее поднимается наверх). */
+function score(ci, v){
+  const me=S.me.judge, k=S.k, t=S.tracks[k], N=(S.cfg.criteria||[]).length||5;
+  const cur = NNC.scoreArr(S.sc && S.sc[me], N);
+  if(ci==='pop'){ const nv = cur[0]===v ? '' : v; for(let i=0;i<N;i++) cur[i]=nv; }
+  else cur[ci] = cur[ci]===v ? '' : v;   // нажали ту же цифру ещё раз — оценка снимается
+  const obj = { t: S.db.now() }; cur.forEach((x,i)=>{ if(x!=='') obj[i]=x; });
+  const complete = cur.every(x=>x!=='');
+  const map = { ['pub/scores/'+k+'/'+me]: obj };
+  const was = S.done && S.done[me];
+  if(complete && !was) map['pub/done/'+k+'/'+me] = S.db.now();
+  if(!complete && was) map['pub/done/'+k+'/'+me] = null;
+  // показать сразу, не дожидаясь ответа базы
+  S.sc = Object.assign({}, S.sc, { [me]: obj });
+  if(map['pub/done/'+k+'/'+me]!==undefined){ S.done = Object.assign({}, S.done); if(complete) S.done[me]=map['pub/done/'+k+'/'+me]; else delete S.done[me]; }
+  render();
+  write(map);
+}
+
+document.addEventListener('change', e=>{
+  if(e.target.id==='cpQSel'){ CP.row=+e.target.value||0; $('chatBox').dataset.h=''; render(); return; }
+  const sel=e.target.closest('select[data-prio]'); if(!sel) return;
+  const k=sel.closest('.qa').dataset.k, x=S.tracks[k], v=sel.value;
+  if(v) act('setPriority', [x.row, x.title, v], v + ' — трек поднят', sel.closest('.item'));
+  else if(PRIO.indexOf(x.type)>=0) act('clearPriority', [x.row, x.title], 'Приоритет снят', sel.closest('.item'));
+});
+document.addEventListener('click', e=>{
+  const b = e.target.closest('button'); if(!b) return;
+  if(b.dataset.v){ score(b.dataset.c==='pop'?'pop':Number(b.dataset.c), Number(b.dataset.v)); return; }
+  if(b.dataset.listen){ listen(b.dataset.listen); return; }
+  if(b.dataset.cpacc!==undefined){ if(b.dataset.fromq && !CP.row) return;
+    const r=+b.dataset.cpacc||0, t=r ? Object.keys(S.tracks).map(k=>S.tracks[k]).find(x=>x.row===r) : null; CP.row=0;
+    if(!NNC.live()) return toast('В проверочном режиме таблица не меняется');
+    b.classList.add('busy');
+    NNC.call('chatPickAccept', t?t.row:0, t?t.title:'').then(res=>{ const a=res.res&&res.res.chatAccepted; toast(a?`Слушаем: ${a.a?a.a+' — ':''}${a.t} (от ${a.n})`:'Трек из чата — текущий', true); loadAdm(); window.scrollTo({top:0,behavior:'smooth'}); })
+      .catch(e=>toast(e.message||String(e))).finally(()=>b.classList.remove('busy'));
+    return; }
+  if(b.dataset.type){ if(NNC.live()) return; const x=b.dataset.type; S.db.update({ ['pub/tracks/'+S.k+'/type']: x, ['pub/tracks/'+S.k+'/pop']: x==='Поп' }); return; }
+  if(b.dataset.mv){ const k=b.closest('.qa').dataset.k, Q=queueKeys(), i=Q.indexOf(k), x=S.tracks[k];
+    if(b.dataset.mv==='up'){ if(i<=0) return; const y=S.tracks[Q[i-1]]; act('moveTrack', [x.row, x.title, y.row, y.title], null, b.closest('.item')); }
+    else { if(i<0||i>=Q.length-1) return; const y=Q[i+2] ? S.tracks[Q[i+2]] : null; act('moveTrack', [x.row, x.title, y?y.row:0, y?y.title:''], null, b.closest('.item')); }
+    return; }
+  if(b.dataset.act){ const judges=S.cfg.judges||[]; let act=(S.live.active&&S.live.active.length?S.live.active:judges).slice();
+    const j=b.dataset.act; act = act.indexOf(j)>=0 ? act.filter(x=>x!==j) : judges.filter(x=>act.indexOf(x)>=0||x===j);
+    if(!act.length) return toast('Хотя бы один судья должен остаться'); write({ 'pub/live/active': act }); return; }
+  switch(b.id){
+    case 'hideBtn': write({ 'pub/live/hidden': !S.live.hidden }); break;
+    case 'coverBtn': write({ 'pub/live/coverHidden': !S.live.coverHidden }); break;
+    case 'stopBtn': write({ 'pub/live/cur': null }); break;
+    case 'nextBtn': case 'nextBtn2': { const Q=queueKeys(); if(!Q.length) return toast('Очередь пуста'); listen(Q[0]); break; }
+    case 'popBtn': { const t=S.tracks[S.k]; if(t) act('setPop', [t.row, t.title, !NNC.isPop(t)], NNC.isPop(t)?'Снова обычный трек':'Теперь «Поп»', b); break; }
+    case 'importBtn': act('importNow', [], 'Очередь обновлена', b); break;
+    case 'pLoop': fade.loop=!fade.loop; localStorage.setItem('nnc-loop', fade.loop?'1':'0'); b.classList.toggle('on', fade.loop); toast(fade.loop?'Повтор включён':'Повтор выключен', true); break;
+    case 'voteStart': { const t=S.tracks[S.k]; if(!t) return;
+      if(voteOf() && !confirm('Запустить голосование зрителей по этому треку заново? Прежние оценки зрителей сотрутся.')) return;
+      act('startViewerVote', [], 'Голосование зрителей запущено: '+(NNC.isPop(t)?'одна оценка':'5 критериев по '+(S.cfg.voteSeconds||45)+' с'), b); break; }
+    case 'voteStop': if(!confirm('Остановить голосование зрителей? Уже собранные оценки сохранятся.')) return; act('stopViewerVote', [], 'Голосование остановлено', b); break;
+    case 'cpStart': act('startChatPick', [], 'Сбор треков из чата начат', b).then(loadAdm); break;
+    case 'cpSpin': { const c=cpData(); if(c && c.phase==='spin' && !confirm('Крутить ещё раз? Выпавший трек в этот раз уже не участвует.')) return;
+      cpFlush().then(()=>act('chatPickSpin', [], null, b)).then(loadAdm); break; }
+    case 'cpCancel': { const c=cpData(); if(c && c.n && !confirm('Закрыть «Трек из чата»? Заявки сотрутся, на стриме вернётся карточка трека.')) return;
+      act('chatPickCancel', [], '«Трек из чата» закрыт', b).then(loadAdm); break; }
+    case 'endStream': case 'endBtn': { const sm=S.live.stream||{}, l=sm.last;
+      if(!confirm(`Завершить стрим?\n\nОценено треков: ${sm.rated||0}.\nПод «${l?l.artist+' — '+l.title:'последним треком'}» в таблице появится жирная черта, счётчик начнётся заново, проверки станут раз в час.\nВ канал уйдёт пост «Стрим завершён» с оценками (если включено в настройках).`)) return;
+      if(!NNC.live()) return toast('В проверочном режиме таблица не меняется');
+      b.classList.add('busy');
+      NNC.call('endStream').then(r=>{ const e=(r.res&&r.res.ended)||{};
+        if(e.post && e.post!=='ok') toast(`Стрим завершён (${e.n} треков, черта подведена), но пост в канал не ушёл: ${e.post}`);
+        else toast(`Стрим завершён: ${e.n||''} треков, черта подведена${e.post==='ok'?', итоги — в канале':''}`, true); loadAdm(); })
+        .catch(e=>toast(e.message||String(e))).finally(()=>b.classList.remove('busy'));
+      break; }
+    case 'invite': act('createGuestInvite', [], 'Ссылка для гостя готова', b).then(loadAdm); break;
+    case 'revoke': if(!confirm('Отозвать ссылку гостя? Он сразу потеряет доступ.')) return; act('revokeGuest', [], 'Доступ гостя закрыт', b).then(loadAdm); break;
+    case 'copyInv': { const i=$('invUrl'); i.select(); (navigator.clipboard ? navigator.clipboard.writeText(i.value) : Promise.reject()).catch(()=>document.execCommand('copy')).finally(()=>toast('Скопировано', true)); break; }
+    case 'liveBtn': write({ 'pub/live/onAir': S.live.onAir ? 0 : S.db.now() }); break;
+    case 'gSave': write({ ['pub/cfg/labels/'+S.me.judge]: $('gName').value.replace(/\s+/g,' ').trim().slice(0,24) || null }, 'Сохранено'); break;
+    case 'seed': NNC.seedDemo(S.db).then(()=>toast('Демо-треки на месте', true)); break;
+    case 'seedReal': NNC.seedFromTest(S.db).then(n=>toast('Треков из таблицы: ' + n, true)).catch(e=>toast(e.message||String(e))); break;
+  }
+});
+
+(async function(){
+  try{
+    S.db = await NNC.open();
+    S.me = await NNC.signIn(S.db);
+  }catch(e){ $('err').hidden=false; $('err').textContent = e.message||String(e); return; }
+  const me=S.me;
+  $('me').innerHTML = esc(me.judge) + (me.adm?'<small>ведущий</small>':me.guest?'<small>гость</small>':'');
+  if(S.db.kind==='mock' || NNC.ROOT){
+    $('demo').hidden=false;
+    $('seedReal').hidden = S.db.kind!=='mock';
+    $('demoWhat').textContent = S.db.kind==='mock' ? '— локальная база в этом браузере, в таблицу ничего не попадает.' : '— песочница test/ в Firebase, в таблицу ничего не попадает.';
+    const base = location.pathname + '?' + (S.db.kind==='mock'?'mock&':'') + (NNC.ROOT?'test&':'');
+    $('who').innerHTML = 'Войти как: ' + ['Саша','Влада','Игорь','Гость'].map(j=>`<a href="${base}judge=${encodeURIComponent(j)}">${j}</a>`).join('')
+      + ` · <a href="overlay.html?${S.db.kind==='mock'?'mock&':''}${NNC.ROOT?'test&':''}bg=dark" target="_blank">оверлей</a>`;
+  }
+  if(S.db.onConn) S.db.onConn(on=>{ $('net').classList.toggle('on',on); $('net').lastChild.textContent = on?'на связи':'нет связи'; });
+  else { $('net').classList.add('on'); $('net').lastChild.textContent = 'локально'; }
+  S.db.on('pub/cfg', v=>{ S.cfg=v||{}; if(me.guest && document.activeElement!==$('gName')) $('gName').value=(S.cfg.labels||{})[me.judge]||''; render(); });
+  S.db.on('pub/tracks', v=>{ S.tracks=v||{}; render(); });
+  S.db.on('pub/live', v=>{ const was=S.live&&S.live.chat; S.live=v||{}; follow(S.live.cur||null);
+    if(JSON.stringify(was||null)!==JSON.stringify(S.live.chat||null)) loadAdm();   // сменилась фаза «Трека из чата» — свежие заявки ведущему
+    cpWatch(); render(); });
+  loadAdm();
+  // ведущий фоном подтягивает изменения таблицы (заявки бота, донаты, Twitch) — раз в 10 с, интерфейс это не ждёт
+  if(me.adm && NNC.live()){ NNC.tick(); setInterval(NNC.tick, 10000); }
+})();
+</script>
+</body>
+</html>

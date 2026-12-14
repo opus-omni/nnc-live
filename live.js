@@ -1,0 +1,286 @@
+/*
+ * НоуНейм Чарт — живая часть на Firebase Realtime Database.
+ * Общий код страниц: подключение к базе (настоящей или локальной «?mock»), вход судьи, сборка состояния карточки.
+ *
+ * Схема данных — live/PLAN.md, раздел 3. Коротко:
+ *   pub/cfg            настройки стрима (критерии, судьи, maxPts…)
+ *   pub/live           что сейчас на стриме (cur = ключ трека, hidden, onAir, active)
+ *   pub/tracks/<k>     публичные поля треков
+ *   pub/scores/<k>/<судья>  {0..4: оценка, t}
+ *   pub/done/<k>/<судья>    когда закончил оценивать
+ *   pub/viewers/<k>    {r:[5], n:[5]} — оценки зрителей
+ *   priv/tracks/<k>    ссылка, описание (только судьям)
+ * С ?test всё то же самое лежит под test/ и в таблицу не попадает.
+ */
+(function () {
+  const Q = new URLSearchParams(location.search);
+  const FB_VER = '10.14.1';
+  const useMock = Q.has('mock') || !window.NNC_FIREBASE;
+  const ROOT = Q.has('test') ? 'test/' : '';
+
+  const clone = v => (v === undefined ? null : JSON.parse(JSON.stringify(v)));
+  const parts = p => String(p).split('/').filter(Boolean);
+
+  /* ---------- локальная «база» для проверок: localStorage + BroadcastChannel, работает между вкладками ---------- */
+  function mockDb() {
+    const KEY = 'nnc-mock-db';
+    let tree = {};
+    try { tree = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { tree = {}; }
+    const bc = 'BroadcastChannel' in window ? new BroadcastChannel('nnc-mock') : null;
+    const subs = [];
+    const get = p => { let n = tree; for (const k of parts(p)) { if (n == null || typeof n !== 'object') return null; n = n[k]; } return n === undefined ? null : n; };
+    const put = (p, v) => {
+      const ks = parts(p); if (!ks.length) { tree = v || {}; return; }
+      let n = tree;
+      ks.slice(0, -1).forEach(k => { if (n[k] == null || typeof n[k] !== 'object') n[k] = {}; n = n[k]; });
+      const last = ks[ks.length - 1];
+      if (v === null || v === undefined) delete n[last]; else n[last] = clone(v);
+    };
+    const notify = () => subs.forEach(s => { const v = get(s.path), j = JSON.stringify(v); if (j !== s.last) { s.last = j; s.cb(clone(v)); } });
+    const commit = () => { localStorage.setItem(KEY, JSON.stringify(tree)); if (bc) bc.postMessage(1); notify(); };
+    if (bc) bc.onmessage = () => { try { tree = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) {} notify(); };
+    window.addEventListener('storage', e => { if (e.key === KEY) { try { tree = JSON.parse(e.newValue || '{}') || {}; } catch (x) {} notify(); } });
+    return {
+      kind: 'mock',
+      on(path, cb) { const s = { path: ROOT + path, cb, last: undefined }; subs.push(s); setTimeout(() => { s.last = JSON.stringify(get(s.path)); cb(clone(get(s.path))); }, 0);
+                     return () => { const i = subs.indexOf(s); if (i >= 0) subs.splice(i, 1); }; },
+      async get(path) { return clone(get(ROOT + path)); },
+      async set(path, v) { put(ROOT + path, v); commit(); },
+      async update(map) { Object.keys(map).forEach(p => put(ROOT + p, map[p])); commit(); },
+      async reset() { tree = {}; commit(); },
+      now: () => Date.now(),
+    };
+  }
+
+  /* ---------- настоящая база ---------- */
+  async function fbDb() {
+    const base = 'https://www.gstatic.com/firebasejs/' + FB_VER + '/';
+    const [A, D, U] = await Promise.all([import(base + 'firebase-app.js'), import(base + 'firebase-database.js'), import(base + 'firebase-auth.js')]);
+    const app = A.initializeApp(window.NNC_FIREBASE);
+    const db = D.getDatabase(app), auth = U.getAuth(app);
+    let skew = 0;
+    D.onValue(D.ref(db, '.info/serverTimeOffset'), s => { skew = s.val() || 0; });
+    return {
+      kind: 'firebase', D, U, auth, db,
+      on(path, cb) { return D.onValue(D.ref(db, ROOT + path), s => cb(s.val()), e => console.warn('read', path, e.message)); },
+      // мимо песочницы: ссылки и плеер (priv) всегда настоящие — в test/ они не копируются, test/ читают все
+      onReal(path, cb) { return D.onValue(D.ref(db, path), s => cb(s.val()), e => { console.warn('read', path, e.message); cb(null); }); },
+      async get(path) { return (await D.get(D.ref(db, ROOT + path))).val(); },
+      set(path, v) { return D.set(D.ref(db, ROOT + path), v); },
+      update(map) { const m = {}; Object.keys(map).forEach(p => { m[ROOT + p] = map[p]; }); return D.update(D.ref(db), m); },
+      onConn(cb) { return D.onValue(D.ref(db, '.info/connected'), s => cb(!!s.val())); },
+      now: () => Date.now() + skew,
+    };
+  }
+
+  let dbP = null;
+  function open() { return dbP || (dbP = useMock ? Promise.resolve(mockDb()) : fbDb()); }
+
+  /* ---------- кто я ----------
+   * mock: ?judge=Саша&adm=1 (для проверок)
+   * firebase: личный ключ ?key=… → Apps Script выдаёт custom token → вход сохраняется в браузере */
+  async function signIn(db) {
+    if (db.kind === 'mock') {
+      const judge = Q.get('judge') || 'Саша';
+      return { judge, adm: Q.get('adm') === '1' || (!Q.has('adm') && judge === 'Саша'), guest: /^гост/i.test(judge) };
+    }
+    const U = db.U, auth = db.auth;
+    await new Promise(r => { const off = U.onAuthStateChanged(auth, () => { off(); r(); }); });
+    const key = Q.get('key') || '';
+    const tag = 'nnc-key';
+    if (auth.currentUser && (!key || localStorage.getItem(tag) === key)) {
+      const c = (await auth.currentUser.getIdTokenResult()).claims;
+      if (c.judge) return { judge: c.judge, adm: !!c.adm, guest: !!c.guest };
+    }
+    if (!key) throw new Error('Откройте страницу по своей личной ссылке');
+    const r = await fetch(window.NNC_EXEC + '?api=fb&a=token&key=' + encodeURIComponent(key));
+    const j = await r.json();
+    if (!j || !j.token) throw new Error((j && j.error) || 'Нет доступа');
+    await U.signInWithCustomToken(auth, j.token);
+    localStorage.setItem(tag, key);
+    const c = (await auth.currentUser.getIdTokenResult(true)).claims;
+    return { judge: c.judge, adm: !!c.adm, guest: !!c.guest };
+  }
+
+  /* ---------- оценки и баллы (та же формула, что в таблице и в оверлее) ---------- */
+  const num = v => (typeof v === 'number' && isFinite(v) ? v : null);
+  function scoreArr(o, n) { const a = []; for (let i = 0; i < n; i++) { const v = o ? num(o[i]) : null; a.push(v === null ? '' : v); } return a; }
+  const isPop = t => !!t && (t.pop || /^\s*поп\s*$/i.test(t.type || ''));
+
+  /** Карточка трека в том виде, в каком её ждёт оверлей (как getOverlay().current в Code.gs). */
+  function card(cfg, k, t, sc, done, vw, allTracks) {
+    const crits = cfg.criteria || [], N = crits.length || 5, judges = cfg.judges || [];
+    const scores = {}, complete = [];
+    judges.forEach(j => { const a = scoreArr(sc && sc[j], N); scores[j] = a; if (a.every(v => v !== '')) complete.push(j); });
+    const viewers = cfg.viewers ? scoreArr(vw && vw.r, N) : null;
+    const avg = crits.map((c, i) => { const v = judges.map(j => scores[j][i]).filter(x => x !== ''); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; });
+    // как таблица: по каждому критерию средняя всех оценок (судьи + зрители), сумма × 5
+    const per = crits.map((c, i) => { const v = judges.map(j => scores[j][i]).filter(x => x !== ''); if (viewers && viewers[i] !== '') v.push(viewers[i]);
+                                      return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; }).filter(x => x !== null);
+    const pop = isPop(t);
+    const so = per.length ? per.reduce((a, b) => a + b, 0) / per.length : null;
+    const total = pop ? '-' : (per.length ? per.reduce((a, b) => a + b, 0) * 5 : null);
+    // место в месяце: среди оценённых треков (у остальных — «Общая» из таблицы)
+    let rank = null, rated = 0;
+    Object.keys(allTracks || {}).forEach(x => { const o = allTracks[x]; if (x !== k && typeof o.total === 'number' && o.total > 0) { rated++; if (typeof total === 'number' && o.total > total) rank = (rank || 1) + 1; } });
+    if (typeof total === 'number' && total > 0) { rank = rank || 1; rated++; }
+    const order = Object.keys(done || {}).filter(j => complete.indexOf(j) >= 0).sort((a, b) => done[a] - done[b]);
+    complete.forEach(j => { if (order.indexOf(j) < 0) order.push(j); });
+    return {
+      k, row: t.row || k, artist: t.artist || '', title: t.title || '', type: t.type || '',
+      scores, done: complete, order, avg, so, total, rank, maxRank: rated,
+      viewers, vvotes: vw && vw.vvotes || 0,
+      botN: vw && vw.botN || null, botR: vw && vw.botR || null, botVotes: vw && vw.bot || 0, vjury: vw && vw.vjury || null,
+      medals: t.medals || 0, cover: t.cover || '', coverHidden: !!t.cvh, cvh: t.cvh ? 1 : 0, streamNo: t.streamNo || 0,
+    };
+  }
+
+  /**
+   * Подписка на всё, что показывает оверлей-карточка. cb(st) — st в том же виде, что getOverlay() у Apps Script,
+   * поэтому оверлей рисует его тем же кодом. Подписки на трек меняются, когда меняется текущий трек.
+   */
+  function watchOverlay(db, cb) {
+    const S = { cfg: null, live: null, tracks: {}, sc: null, done: null, vw: null, k: null };
+    const offs = [];
+    let curOffs = [], raf = 0;
+    // несколько изменений подряд (оценка + «закончил») — одна перерисовка; не requestAnimationFrame: в фоновой вкладке он стоит
+    const emit = () => { if (raf) return; raf = setTimeout(() => { raf = 0; cb(build()); }, 0); };
+    function follow(k) {
+      if (k === S.k) return;
+      curOffs.forEach(f => f && f()); curOffs = [];
+      S.k = k; S.sc = S.done = S.vw = null;
+      if (!k) return;
+      curOffs.push(db.on('pub/scores/' + k, v => { S.sc = v; emit(); }));
+      curOffs.push(db.on('pub/done/' + k, v => { S.done = v; emit(); }));
+      curOffs.push(db.on('pub/viewers/' + k, v => { S.vw = v; emit(); }));
+    }
+    offs.push(db.on('pub/cfg', v => { S.cfg = v; emit(); }));
+    offs.push(db.on('pub/live', v => { S.live = v; follow(v && v.cur || null); emit(); }));
+    offs.push(db.on('pub/tracks', v => { S.tracks = v || {}; emit(); }));
+    function build() {
+      const cfg = S.cfg || {}, live = S.live || {};
+      const judges = cfg.judges || [];
+      const t = S.k && S.tracks[S.k];
+      const cur = t && !live.hidden ? card(cfg, S.k, t, S.sc, S.done, S.vw, S.tracks) : null;
+      if (cur && live.coverHidden) { cur.coverHidden = true; cur.cvh = 1; }
+      return {
+        judges, active: (live.active && live.active.length ? judges.filter(j => live.active.indexOf(j) >= 0) : judges),
+        labels: cfg.labels || {}, criteria: cfg.criteria || [], current: cur,
+        maxRank: cur ? cur.maxRank : 0, maxPts: cfg.maxPts || 200, viewersLabel: cfg.viewersLabel || 'Зрители',
+        voteSeconds: cfg.voteSeconds || 45, vote: liveVote(live.vote), chat: liveChat(live.chat),
+      };
+    }
+    return () => { offs.concat(curOffs).forEach(f => f && f()); };
+  }
+
+  /* В базе время голосования и колеса — абсолютное (ends/until): «сколько осталось» считаем здесь, как ждёт оверлей. */
+  function liveVote(v) {
+    if (!v) return null;
+    return Object.assign({}, v, { left: v.ends ? Math.max(0, Math.round((v.ends - Date.now()) / 1000)) : 0 });
+  }
+  function liveChat(c) {
+    if (!c) return null;
+    // now — «сейчас» для колеса на оверлее (сколько ему ещё крутиться: spinMs − (now − spunAt))
+    return Object.assign({}, c, { now: Date.now(), left: c.until ? Math.max(0, Math.round((c.until - Date.now()) / 1000)) : 0 });
+  }
+
+  /* ---------- Apps Script (отдельное развертывание): перенос в таблицу, действия очереди, обложки, звук ---------- */
+  const live = () => !useMock && !ROOT;   // настоящая работа с таблицей; в ?mock и ?test таблицу не трогаем
+  async function api(a, params) {
+    const q = new URLSearchParams(Object.assign({ api: 'fb', a }, params || {}));
+    const r = await fetch(window.NNC_EXEC + '?' + q.toString());
+    const j = await r.json();
+    if (j && j.error) throw new Error(j.error);
+    return j;
+  }
+  /** Действие старой панели: call('setPriority', row, title, 'ДОНАТ'). В ?mock/?test — ничего не делает. */
+  function call(fn, ...args) {
+    if (!live()) return Promise.resolve({ ok: true, mock: true });
+    return api('call', { key: myKey(), fn, args: JSON.stringify(args) });
+  }
+  function myKey() { return Q.get('key') || localStorage.getItem('nnc-key') || ''; }
+  /** Firebase → таблица: зовём после своей записи, не ждём (несколько записей подряд — один перенос). */
+  let syncT = 0, syncK = null, syncCb = null;
+  function sync(k, cb) {
+    if (!live()) return;
+    syncK = k || syncK; syncCb = cb || syncCb;
+    clearTimeout(syncT);
+    syncT = setTimeout(() => { const kk = syncK; syncK = null;
+      api('sync', { key: myKey(), k: kk || '' }).then(r => syncCb && syncCb(null, r)).catch(e => syncCb && syncCb(e)); }, 400);
+  }
+  /** Таблица → Firebase: заявки бота, донаты, Twitch. Страница ведущего зовёт фоном раз в 10 с. */
+  function tick() { if (live()) api('tick').catch(() => {}); }
+  /** Обложка: адрес в базе или у Apps Script (как старый оверлей). */
+  async function cover(cur) {
+    if (cur.cover) return cur.coverHidden ? null : { src: cur.cover };
+    if (useMock || !window.NNC_EXEC) return null;
+    try { const j = await api('cover', { row: cur.row, title: cur.title }); return j.cover; } catch (e) { return null; }
+  }
+
+  /** Обложка как у getCover: {src} | {pending} | null — для страниц, которые сами ждут pending (топ, очередь). */
+  async function coverRaw(t) {
+    if (t.cover) return { src: t.cover };
+    if (useMock || !window.NNC_EXEC) return null;
+    const j = await api('cover', { row: t.row, title: t.title });
+    return j.cover;
+  }
+
+  /** Сцены «Топ» и «Очередь»: то же, что отдавал getBoard, но из базы и сразу при изменении. */
+  function watchBoard(db, cb) {
+    const MONTHS = ['январь', 'февраль', 'март', 'апрель', 'май', 'июнь', 'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь'];
+    const S = { cfg: {}, live: {}, tracks: {} };
+    let tm = 0;
+    const emit = () => { if (tm) return; tm = setTimeout(() => { tm = 0; cb(build()); }, 0); };
+    const pick = (t, k) => ({ row: t.row, num: t.num, type: t.type || '', artist: t.artist, title: t.title, medals: t.medals || 0, cvh: t.cvh || 0, cover: t.cover || '', k });
+    function build() {
+      const all = Object.keys(S.tracks).map(k => Object.assign({ k }, S.tracks[k]));
+      const rated = all.filter(t => typeof t.total === 'number' && t.total > 0);
+      const top = rated.slice().sort((a, b) => b.total - a.total).slice(0, 10)
+        .map((t, i) => Object.assign(pick(t, t.k), { place: i + 1, total: Math.round(t.total), so: t.so }));
+      const queue = all.filter(t => t.q).sort((a, b) => a.q - b.q).map(t => Object.assign(pick(t, t.k), { num: t.q }));
+      const ck = S.live.cur, ct = ck && S.tracks[ck];
+      const now = new Date();
+      return { month: MONTHS[now.getMonth()] + ' ' + now.getFullYear(), top, queue,
+               current: ct && !S.live.hidden ? pick(ct, ck) : null, rated: rated.length, maxPts: S.cfg.maxPts || 200 };
+    }
+    db.on('pub/cfg', v => { S.cfg = v || {}; emit(); });
+    db.on('pub/live', v => { S.live = v || {}; emit(); });
+    db.on('pub/tracks', v => { S.tracks = v || {}; emit(); });
+  }
+
+  /* ---------- демо-данные для ?mock и /test ---------- */
+  const DEMO = {
+    cfg: {
+      criteria: [{ name: 'Текст', hint: 'глубина, ритмическая структура' }, { name: 'Музыка', hint: 'мелодия, гармония, аранжировка' },
+                 { name: 'Продакшн', hint: 'качество записи, мастеринг' }, { name: 'Оригинальность', hint: 'уникальность звучания, эксперимент' },
+                 { name: 'Эмоции', hint: 'насколько цепляет' }],
+      judges: ['Саша', 'Влада', 'Игорь', 'Гость'], labels: {}, maxPts: 250, viewers: true, viewersLabel: 'Зрители', voteSeconds: 45,
+    },
+    tracks: {
+      T1: { row: 3, artist: 'Демо-исполнитель', title: 'Первый тестовый трек', type: 'Бот ТГ', q: 1, medals: 0 },
+      T2: { row: 4, artist: 'Ещё Один', title: 'Донатный трек', type: 'ДОНАТ', q: 2, medals: [1, 0, 0] },
+      T3: { row: 5, artist: 'Третий', title: 'За баллы канала', type: 'За баллы', q: 3, medals: 0 },
+      T4: { row: 6, artist: 'Поп Звезда', title: 'Попсовый хит', type: 'Поп', q: 4, medals: 0 },
+      T5: { row: 7, artist: 'Монетка', title: 'За опус-коины', type: 'За опус-коины', q: 5, medals: 0 },
+      A1: { row: 1, artist: 'Прошлый', title: 'Уже оценённый 1', type: 'Бот ТГ', total: 190, so: 7.6 },
+      A2: { row: 2, artist: 'Прошлый 2', title: 'Уже оценённый 2', type: 'Бот ТГ', total: 150, so: 6 },
+    },
+  };
+  async function seedDemo(db) {
+    await db.update({ 'pub/cfg': DEMO.cfg, 'pub/tracks': DEMO.tracks, 'pub/live': { cur: null, hidden: false, onAir: 0 },
+                      'pub/scores': null, 'pub/done': null, 'pub/viewers': null });
+  }
+
+  /** Для ?mock: настоящие треки из копии таблицы в test/pub (её пишет fbMirrorTest; читать её можно без входа). */
+  async function seedFromTest(db) {
+    if (!window.NNC_FIREBASE) throw new Error('Нет настроек Firebase');
+    const r = await fetch(window.NNC_FIREBASE.databaseURL + '/test/pub.json');
+    const pub = await r.json();
+    if (!pub || !pub.tracks) throw new Error('Копии таблицы в test/ пока нет');
+    await db.update({ 'pub/cfg': pub.cfg, 'pub/tracks': pub.tracks, 'pub/live': Object.assign({}, pub.live, { cur: null, hidden: false }),
+                      'pub/scores': null, 'pub/done': null, 'pub/viewers': null });
+    return Object.keys(pub.tracks).length;
+  }
+
+  window.NNC = { Q, ROOT, useMock, open, signIn, card, watchOverlay, seedDemo, seedFromTest, scoreArr, isPop, api, call, sync, tick, cover, live, myKey, liveVote, liveChat, coverRaw, watchBoard };
+})();
