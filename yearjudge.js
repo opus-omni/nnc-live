@@ -60,7 +60,10 @@ function yPrep(st){
       <div class="y-jury">${pickers.map(j=>`<span class="${pick.indexOf(j)>=0?'ok':''}">${esc(yLab(j))}: ${pick.indexOf(j)>=0?'✓ выбрал':'ждём'}</span>`).join('')}</div>
       <div class="y-note" style="margin-top:14px">16-й трек — выбор зрителей из 2–3 мест месяцев (мини-приложение, до ${'3'} голосов). Проголосовало: <b>${st.fanVoters||0}</b></div>
       <div class="y-btns"><button class="btn ${st.fanOpen?'':'primary'}" data-yact="fanOpen" data-x="${st.fanOpen?'':'1'}">${st.fanOpen?'Закрыть голосование в приложении':'Открыть голосование в приложении'}</button></div>
-      ${(st.fan||[]).filter(t=>t.n).slice(0,8).map((t,i)=>`<div class="y-row${i===0?' mine':''}"><div class="n">${esc(t.month)}<br>${t.place} место</div><div class="t"><b>${esc(t.title)}</b><span>${esc(t.artist)}</span></div><div class="r">${t.n} гол.</div></div>`).join('')}
+      ${(()=>{ // все кандидаты: 2-е и 3-е места месяцев, кроме уже выбранных судьями; с голосами — сверху
+        const F=st.fan||[], c2=F.filter(t=>t.place===2).length, c3=F.filter(t=>t.place===3).length, top=F.length&&F[0].n?F[0].n:0;
+        return `<div class="y-note">Кандидатов: <b>${F.length}</b> (2 место — ${c2}, 3 место — ${c3})${pick.length?' · выбранные судьями треки сюда не входят':''}</div>`+
+          F.map(t=>`<div class="y-row${top&&t.n===top?' mine':''}" style="${t.n?'':'opacity:.55'}"><div class="n">${esc(t.month)}<br>${t.place} место</div><div class="t"><b>${esc(t.title)}</b><span>${esc(t.artist)}</span></div><div class="r">${t.n} гол.</div></div>`).join(''); })()}
       <div class="y-btns"><button class="btn primary" data-yact="fix">Зафиксировать участников</button>
         ${st.test?'<button class="btn" data-yact="testFill">🎲 Выбрать за судей и зрителей</button><button class="btn ghost" data-yact="reset">Сбросить тест</button>':''}</div>
       <div class="y-note">После фиксации в сетке 16 треков: победители месяцев, выбор судей и трек зрителей с наибольшим числом голосов. Отменить можно кнопкой «↶».</div></div>`;
