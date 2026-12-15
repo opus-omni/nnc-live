@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>НоуНейм Чарт — судейская (живая)</title>
 <link rel="stylesheet" href="assets.css">
-<script src="config.js?v=11"></script>
+<script src="config.js?v=12"></script>
 <script src="live.js?v=12"></script>
 <link rel="stylesheet" href="yearjudge.css?v=13">
 <style>
@@ -745,7 +745,7 @@ function setChanged(d, e){
 function renderSettings(defs){
   S.setDefs=defs; S.setDirty=false;
   const groups=[]; defs.forEach(d=>{ if(groups.indexOf(d.group)<0) groups.push(d.group); });
-  const tabs=groups.concat(['Новый месяц','Ссылки']);
+  const tabs=groups.concat(['Новый месяц','Артисты','Ссылки']);
   if(tabs.indexOf(S.setTab)<0) S.setTab=tabs[0];
   $('setCard').innerHTML = `<h3>Настройки</h3>
     <div class="muted" style="font-size:13px">Те же настройки, что в старой панели: меняются сразу для всех.</div>
@@ -756,20 +756,61 @@ function renderSettings(defs){
           ${d.unit?`<span class="u">${esc(d.unit)}</span>`:''}
           ${d.changed?`<button class="btn sm def" data-sdef="${d.key}" title="Вернуть значение по умолчанию">↺ по умолчанию${d.type==='text'?'':': '+esc(setStr(d,d.def))}</button>`:''}</div>
         <div class="h">${esc(d.hint||'')}</div>${d.status?`<div class="h" style="color:var(--accent-hi)">${esc(d.status)}</div>`:''}</div>`).join('') + `</div>`).join('') +
-    `<div class="sbar" style="${/^(Новый месяц|Ссылки)$/.test(S.setTab)?'display:none':''}"><button class="btn primary" id="setSave" disabled>Сохранить</button><button class="btn" id="setReset" style="display:none">Отменить изменения</button><span class="muted" id="setMsg" style="font-size:13px"></span></div>` +
+    `<div class="sbar" style="${/^(Новый месяц|Артисты|Ссылки)$/.test(S.setTab)?'display:none':''}"><button class="btn primary" id="setSave" disabled>Сохранить</button><button class="btn" id="setReset" style="display:none">Отменить изменения</button><span class="muted" id="setMsg" style="font-size:13px"></span></div>` +
     `<div data-sgrp="Новый месяц" style="${S.setTab==='Новый месяц'?'':'display:none'}">${monthHtml()}</div>` +
+    `<div data-sgrp="Артисты" style="${S.setTab==='Артисты'?'':'display:none'}">${artHtml()}</div>` +
     `<div data-sgrp="Ссылки" style="${S.setTab==='Ссылки'?'':'display:none'}">${linksHtml()}</div>`;
 }
 function setTabShow(g){
   S.setTab=g;
   document.querySelectorAll('[data-stab]').forEach(b=>b.classList.toggle('on', b.dataset.stab===g));
   document.querySelectorAll('[data-sgrp]').forEach(x=>x.style.display = x.dataset.sgrp===g ? '' : 'none');
-  const bar=document.querySelector('.sbar'); if(bar) bar.style.display = /^(Новый месяц|Ссылки)$/.test(g) ? 'none' : '';
+  const bar=document.querySelector('.sbar'); if(bar) bar.style.display = /^(Новый месяц|Артисты|Ссылки)$/.test(g) ? 'none' : '';
+  if(g==='Артисты') artLoad();
 }
 function setTabDirty(){
   document.querySelectorAll('[data-stab]').forEach(b=>b.classList.toggle('dirty',
     (S.setDefs||[]).some(d=>d.group===b.dataset.stab && setChanged(d, document.getElementById('s_'+d.key)))));
 }
+/** Вкладка «Артисты»: страницы artist.html — обновить и скрыть артиста по его просьбе. */
+function artHtml(){
+  const base=location.origin+location.pathname.replace(/[^/]*$/,'');
+  return `<div class="sgrp"><div class="sf"><label>Страницы артистов</label>
+      <div class="in"><button class="btn" id="artTest">Собрать для проверки</button><a class="btn sm" href="${base}artist.html?test" target="_blank" rel="noopener" style="text-decoration:none">Открыть проверку</a>
+        <button class="btn primary" id="artLive">Обновить настоящие</button><a class="btn sm" href="${base}artist.html" target="_blank" rel="noopener" style="text-decoration:none">Открыть</a></div>
+      <div class="h">Страницы собираются из архивов месяцев и «Актуального»: треки, места, баллы, медали, «Трек года». Разные написания склеиваются по списку «Один исполнитель — разные написания» (Мини-приложение). Ников и данных зрителей там нет.</div></div>
+    <div class="sf"><label>Скрыть страницу артиста</label><div class="h" style="margin-top:0">Если артист попросил убрать свою страницу. В чарте и в мини-приложении он остаётся.</div>
+      <input id="artQ" placeholder="Найти артиста" autocomplete="off" style="width:100%;margin-top:8px"><div id="artList" class="muted" style="margin-top:8px">…</div></div></div>`;
+}
+async function artLoad(){
+  if(!$('artList')) return;
+  try{ S.art=await rcall('artistsAdmin'); artDraw(); }catch(e){ $('artList').textContent='Не загрузилось: '+(e.message||e); }
+}
+function artDraw(){
+  const box=$('artList'); if(!box||!S.art) return;
+  const q=String($('artQ')&&$('artQ').value||'').toLowerCase().trim(), hid=S.art.hidden||[];
+  const L=S.art.list.filter(a=>hid.indexOf(a.s)>=0 || (q && a.name.toLowerCase().indexOf(q)>=0));
+  box.innerHTML = (L.length ? L.slice(0,40).map(a=>{ const h=hid.indexOf(a.s)>=0;
+      return `<div class="row" style="justify-content:space-between;border-top:1px solid var(--line);padding:6px 0"><span style="color:var(--text)">${esc(a.name)}${h?' <span class="muted">· скрыта</span>':''}</span>
+        <button class="btn sm" data-arthide="${esc(a.s)}" data-on="${h?'':'1'}">${h?'Вернуть страницу':'Скрыть страницу'}</button></div>`; }).join('')
+    : (q?'Никого не нашлось':'Скрытых нет. Найдите артиста поиском.'));
+}
+document.addEventListener('input', e=>{ if(e.target.id==='artQ') artDraw(); });
+document.addEventListener('click', async e=>{
+  const b=e.target.closest('button'); if(!b) return;
+  if(b.id==='artTest'||b.id==='artLive'){ const test=b.id==='artTest';
+    if(!test && !confirm('Обновить настоящие страницы артистов? Их сможет открыть любой по ссылке.')) return;
+    b.disabled=true; const t=b.textContent; b.textContent='Собираю…';
+    try{ const r=await rcall('artistsRefresh', test?1:0); toast((test?'Проверка готова: ':'Обновлено: ')+r.artists+' артистов', true); }
+    catch(err){ toast(err.message||String(err)); }
+    finally{ b.disabled=false; b.textContent=t; } return; }
+  if(b.dataset.arthide!==undefined){ const on=!!b.dataset.on, a=(S.art.list.find(x=>x.s===b.dataset.arthide)||{}).name||b.dataset.arthide;
+    if(!confirm(on?`Скрыть страницу «${a}»? Она перестанет открываться.`:`Вернуть страницу «${a}»?`)) return;
+    b.disabled=true;
+    try{ const r=await rcall('artistHide', b.dataset.arthide, on); S.art.hidden=r.hidden; toast(on?'Страница скрыта':'Страница возвращена', true); artDraw(); }
+    catch(err){ toast(err.message||String(err)); b.disabled=false; } return; }
+});
+
 /** Вкладка «Ссылки»: все адреса для OBS и судей — с кнопкой «Копировать». Ключей тут нет: личные ссылки судей — в таблице. */
 const OLD_EXEC='https://script.google.com/macros/s/AKfycbzvVi-oBOrVU_68cfLI4fOK2QCsPgmwl8LZmctYS46IfCQvXwFmrGVoDO-LBksRpNhMxA/exec';
 function linksHtml(){
@@ -790,7 +831,8 @@ function linksHtml(){
       row('Топ месяца (старый)', OLD_EXEC+'?page=top')+
       row('Очередь (старая)', OLD_EXEC+'?page=queue')+
       row('Трек года (старая сцена)', OLD_EXEC+'?page=year'))+
-    grp('Зрителям', row('Мини-приложение', 'https://opus-omni.github.io/nnc-app/', 'Открывается из бота в Telegram.'));
+    grp('Зрителям и артистам', row('Мини-приложение', 'https://opus-omni.github.io/nnc-app/', 'Открывается из бота в Telegram.')+
+      row('Страницы артистов', base+'artist.html', 'Список с поиском; страница артиста — <b>artist.html?a=…</b> (кнопка «Поделиться» на ней).'));
 }
 document.addEventListener('click', async e=>{ const b=e.target.closest('[data-copy]'); if(!b) return;
   try{ await navigator.clipboard.writeText(b.dataset.copy); toast('Скопировано', true); }catch(err){ toast('Не скопировалось — выделите и скопируйте вручную'); } });
