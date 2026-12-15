@@ -32,6 +32,7 @@
   .hero{position:relative;overflow:hidden;padding:26px 20px 22px}
   .hero:before{content:"";position:absolute;inset:-40% -10% auto auto;width:360px;height:360px;border-radius:50%;background:radial-gradient(circle,rgba(169,112,255,.35),transparent 65%)}
   .hero .nm{position:relative;font-family:'Mazut SP','Russo One',sans-serif;font-size:clamp(32px,7vw,54px);line-height:1.02;overflow-wrap:anywhere;text-shadow:0 0 26px rgba(169,112,255,.55)}
+  .nm .amp{font-family:'Russo One',system-ui,sans-serif;font-size:.42em;vertical-align:.5em;margin:0 .12em;color:var(--accent-hi);opacity:.9;text-shadow:none;letter-spacing:0}
   .hero .aka{position:relative;margin-top:8px;font-size:13px}
   .badges{position:relative;display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
   .bd{font-size:13px;padding:6px 11px;border-radius:999px;border:1px solid var(--line);background:rgba(0,0,0,.25)}
@@ -107,6 +108,8 @@ const HOSTS=[[/music\.yandex/,'Яндекс Музыка'],[/spotify/,'Spotify']
 const hostName = u => { const h=(HOSTS.find(x=>x[0].test(u))||[])[1]; if(h) return h; try{ return new URL(u).hostname.replace(/^www\./,''); }catch(e){ return 'Ссылка'; } };
 const tkey = t => String(t||'').toLowerCase().replace(/[^a-zа-яё0-9]/gi,'');
 const okImg = v => /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(String(v||'')) ? v : '';
+// «&», «x», «feat» в имени — мелко и в цвет акцента, чтобы не спорили с самим именем
+const nameHtml = n => esc(n).replace(/\s*(&amp;|\+)\s*|\s+(x|feat\.?|ft\.?)\s+/gi, (m, a, b) => `<span class="amp">${a || b}</span>`);
 const okColor = v => /^#[0-9a-f]{6}$/i.test(String(v||'')) ? v : '';
 
 function artistHtml(a, c){
@@ -134,7 +137,7 @@ function artistHtml(a, c){
   document.documentElement.style.setProperty('--accent', accent || '#a970ff');
   document.documentElement.style.setProperty('--accent-hi', accent ? `color-mix(in srgb, ${accent} 60%, #fff)` : '#c6a2ff');
   return `<div class="card hero${cv?' cv':''}" ${cv?`style="--cv:url('${cv}')"`:''}>
-      <div class="who">${ava?`<div class="ava" style="--ava:url('${ava}')"></div>`:''}<div style="min-width:0"><div class="nm">${esc(a.name)}</div>
+      <div class="who">${ava?`<div class="ava" style="--ava:url('${ava}')"></div>`:''}<div style="min-width:0"><div class="nm">${nameHtml(a.name)}</div>
       ${aka.length?`<div class="aka muted">также: ${aka.map(esc).join(', ')}</div>`:''}</div></div>
       ${badges.length?`<div class="badges">${badges.join('')}</div>`:''}
       ${c.bio?`<div class="bio">${esc(c.bio)}</div>`:''}
