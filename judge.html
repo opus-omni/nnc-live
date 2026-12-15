@@ -778,37 +778,68 @@ function artHtml(){
   return `<div class="sgrp"><div class="sf"><label>Страницы артистов</label>
       <div class="in"><button class="btn" id="artTest">Собрать для проверки</button><a class="btn sm" href="${base}artist.html?test" target="_blank" rel="noopener" style="text-decoration:none">Открыть проверку</a>
         <button class="btn primary" id="artLive">Обновить настоящие</button><a class="btn sm" href="${base}artist.html" target="_blank" rel="noopener" style="text-decoration:none">Открыть</a></div>
-      <div class="h">Страницы собираются из архивов месяцев и «Актуального»: треки, места, баллы, медали, «Трек года». Разные написания склеиваются по списку «Один исполнитель — разные написания» (Мини-приложение). Ников и данных зрителей там нет.</div></div>
+      <div class="h">Страницы собираются из архивов месяцев и «Актуального»: треки, места, баллы, медали, «Трек года». Ников и данных зрителей там нет. Решения ниже сразу пересобирают страницы.</div></div>
+    <div class="sf"><label>Сопоставление: делить имя или нет?</label><div class="h" style="margin-top:0">Имена с «&», «,», «x», «feat». «Один артист» — как hloye&Grace; «Фит» — трек засчитывается каждому.</div><div id="artSplit" class="muted" style="margin-top:8px">…</div></div>
+    <div class="sf"><label>Сопоставление: это один артист?</label><div class="h" style="margin-top:0">Похожие написания и имена, которые присылал один и тот же человек. «Склеить» — страницы и медали объединятся; «Разные» — подсказка больше не появится.</div><div id="artSim" class="muted" style="margin-top:8px">…</div>
+      <div class="in" style="margin-top:10px"><input id="artM1" list="artNames" placeholder="Это имя…" class="wide"><span class="muted">→</span><input id="artM2" list="artNames" placeholder="…склеить с этим" class="wide"><button class="btn sm" id="artMerge">Склеить вручную</button></div><datalist id="artNames"></datalist></div>
+    <div class="sf"><label>Решения</label><div id="artRules" class="muted">…</div></div>
+    <div class="sf"><label>Правки артистов</label><div class="h" style="margin-top:0">Артисты оформляют свою страницу в мини-приложении (фото, «о себе», ссылки). Правки видны сразу; последнюю можно откатить.</div><div id="artLog" class="muted" style="margin-top:8px">…</div></div>
     <div class="sf"><label>Скрыть страницу артиста</label><div class="h" style="margin-top:0">Если артист попросил убрать свою страницу. В чарте и в мини-приложении он остаётся.</div>
       <input id="artQ" placeholder="Найти артиста" autocomplete="off" style="width:100%;margin-top:8px"><div id="artList" class="muted" style="margin-top:8px">…</div></div></div>`;
 }
 async function artLoad(){
   if(!$('artList')) return;
+  ['artSplit','artSim','artRules','artLog','artList'].forEach(id=>{ if($(id)) $(id).textContent='Загружаю… (до 15 секунд)'; });
   try{ S.art=await rcall('artistsAdmin'); artDraw(); }catch(e){ $('artList').textContent='Не загрузилось: '+(e.message||e); }
 }
+const artRow = (left, btns) => `<div class="row" style="justify-content:space-between;border-top:1px solid var(--line);padding:7px 0;gap:8px"><span style="color:var(--text);min-width:0;flex:1">${left}</span><span class="row" style="gap:6px">${btns}</span></div>`;
 function artDraw(){
-  const box=$('artList'); if(!box||!S.art) return;
-  const q=String($('artQ')&&$('artQ').value||'').toLowerCase().trim(), hid=S.art.hidden||[];
-  const L=S.art.list.filter(a=>hid.indexOf(a.s)>=0 || (q && a.name.toLowerCase().indexOf(q)>=0));
-  box.innerHTML = (L.length ? L.slice(0,40).map(a=>{ const h=hid.indexOf(a.s)>=0;
-      return `<div class="row" style="justify-content:space-between;border-top:1px solid var(--line);padding:6px 0"><span style="color:var(--text)">${esc(a.name)}${h?' <span class="muted">· скрыта</span>':''}</span>
-        <button class="btn sm" data-arthide="${esc(a.s)}" data-on="${h?'':'1'}">${h?'Вернуть страницу':'Скрыть страницу'}</button></div>`; }).join('')
+  if(!S.art||!$('artList')) return;
+  const A=S.art, sg=A.suggest||{splits:[],similar:[]}, base=location.origin+location.pathname.replace(/[^/]*$/,'');
+  const nm=k=>{ const x=A.list.find(a=>a.s===k); return x?x.name:k; };
+  $('artSplit').innerHTML = sg.splits.length ? sg.splits.map(x=>artRow(`${esc(x.raw)} <span class="muted">· ${x.n} тр. · сейчас: ${x.parts.map(esc).join(' + ')}</span>`,
+      `<button class="btn sm" data-artrule="keep" data-a="${esc(x.w)}">Один артист</button><button class="btn sm" data-artrule="split" data-a="${esc(x.w)}">Фит — каждому</button>`)).join('') : 'Все решены';
+  $('artSim').innerHTML = sg.similar.length ? sg.similar.map(x=>artRow(`<b style="font-weight:600">${esc(x.a.name)}</b> <span class="muted">(${x.a.n})</span> и <b style="font-weight:600">${esc(x.b.name)}</b> <span class="muted">(${x.b.n}) · ${x.why.map(esc).join(', ')}</span>`,
+      `<button class="btn sm" data-artrule="merge" data-a="${esc(x.b.s)}" data-b="${esc(x.a.s)}" title="Главное имя — ${esc(x.a.name)}">→ ${esc(x.a.name)}</button><button class="btn sm" data-artrule="merge" data-a="${esc(x.a.s)}" data-b="${esc(x.b.s)}" title="Главное имя — ${esc(x.b.name)}">→ ${esc(x.b.name)}</button><button class="btn sm" data-artrule="apart" data-a="${esc(x.a.s)}" data-b="${esc(x.b.s)}">Разные</button>`)).join('') : 'Подсказок нет';
+  $('artNames').innerHTML = A.list.map(a=>`<option value="${esc(a.name)}">`).join('');
+  const R=A.rules||{}, rl=[]
+    .concat((R.keep||[]).map(x=>artRow(`«${esc(x.raw)}» — один артист`, `<button class="btn sm" data-artrule="undo:keep" data-a="${esc(x.w)}">Отменить</button>`)))
+    .concat((R.split||[]).map(x=>artRow(`«${esc(x.raw)}» — фит, каждому`, `<button class="btn sm" data-artrule="undo:split" data-a="${esc(x.w)}">Отменить</button>`)))
+    .concat((R.merge||[]).map(x=>artRow(`${esc(x.from)} → ${esc(x.name)}`, `<button class="btn sm" data-artrule="undo:merge" data-a="${esc(x.from)}">Расклеить</button>`)))
+    .concat((R.apart||[]).map(x=>artRow(`${x.split('|').map(k=>esc(nm(k))).join(' и ')} — разные`, `<button class="btn sm" data-artrule="undo:apart" data-a="${esc(x)}">Отменить</button>`)));
+  $('artRules').innerHTML = rl.length ? rl.join('') : 'Пока нет. Склейки из настроек мини-приложения тоже работают.';
+  const seen={};
+  $('artLog').innerHTML = (A.log||[]).length ? A.log.map(x=>{ const first=!seen[x.s]; seen[x.s]=1;
+      return artRow(`${esc(nm(x.s))} <span class="muted">· ${x.who==='ведущий'?'ведущий':'артист'}: ${(x.f||[]).map(f=>({img:'фото',cover:'обложка',bio:'о себе',links:'ссылки',color:'цвет',pin:'закреп',listen:'«Слушать»'}[f]||f)).join(', ')} · ${new Date(x.at).toLocaleString('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</span>`,
+        first?`<a class="btn sm" href="${base}artist.html?a=${encodeURIComponent(x.s)}" target="_blank" rel="noopener" style="text-decoration:none">Открыть</a>${x.who!=='ведущий'?`<button class="btn sm" data-artrev="${esc(x.s)}">Откатить</button><button class="btn sm" data-artclr="${esc(x.s)}">Сбросить всё</button>`:''}`:''); }).join('') : 'Пока никто не правил';
+  const q=String($('artQ')&&$('artQ').value||'').toLowerCase().trim(), hid=A.hidden||[];
+  const L=A.list.filter(a=>hid.indexOf(a.s)>=0 || (q && a.name.toLowerCase().indexOf(q)>=0));
+  $('artList').innerHTML = (L.length ? L.slice(0,40).map(a=>{ const h=hid.indexOf(a.s)>=0;
+      return artRow(`${esc(a.name)}${h?' <span class="muted">· скрыта</span>':''}`, `<button class="btn sm" data-arthide="${esc(a.s)}" data-on="${h?'':'1'}">${h?'Вернуть страницу':'Скрыть страницу'}</button>`); }).join('')
     : (q?'Никого не нашлось':'Скрытых нет. Найдите артиста поиском.'));
 }
 document.addEventListener('input', e=>{ if(e.target.id==='artQ') artDraw(); });
 document.addEventListener('click', async e=>{
   const b=e.target.closest('button'); if(!b) return;
+  const busy = async (fn, ok) => { b.disabled=true; const t=b.textContent; b.textContent='…';
+    try{ const r=await fn(); ok&&toast(ok, true); return r; } catch(err){ toast(err.message||String(err)); } finally{ b.disabled=false; b.textContent=t; } };
   if(b.id==='artTest'||b.id==='artLive'){ const test=b.id==='artTest';
     if(!test && !confirm('Обновить настоящие страницы артистов? Их сможет открыть любой по ссылке.')) return;
-    b.disabled=true; const t=b.textContent; b.textContent='Собираю…';
-    try{ const r=await rcall('artistsRefresh', test?1:0); toast((test?'Проверка готова: ':'Обновлено: ')+r.artists+' артистов', true); }
-    catch(err){ toast(err.message||String(err)); }
-    finally{ b.disabled=false; b.textContent=t; } return; }
+    const r=await busy(()=>rcall('artistsRefresh', test?1:0)); if(r) toast((test?'Проверка готова: ':'Обновлено: ')+r.artists+' артистов', true); return; }
+  if(b.dataset.artrule){
+    const r=await busy(()=>rcall('artistRule', b.dataset.artrule, b.dataset.a||'', b.dataset.b||''), 'Готово — страницы пересобраны'); if(r){ S.art=r; artDraw(); } return; }
+  if(b.id==='artMerge'){
+    const byName=v=>{ v=String(v||'').trim().toLowerCase(); const x=S.art.list.find(a=>a.name.toLowerCase()===v); return x&&x.s; };
+    const k1=byName($('artM1').value), k2=byName($('artM2').value);
+    if(!k1||!k2){ toast('Выберите оба имени из списка'); return; }
+    const r=await busy(()=>rcall('artistRule','merge',k1,k2), 'Склеено'); if(r){ S.art=r; $('artM1').value=$('artM2').value=''; artDraw(); } return; }
+  if(b.dataset.artrev){ if(!confirm('Откатить последнюю правку артиста?')) return;
+    if(await busy(()=>rcall('artistRevert', b.dataset.artrev), 'Откатили')) artLoad(); return; }
+  if(b.dataset.artclr){ if(!confirm('Сбросить всё оформление страницы (фото, «о себе», ссылки)?')) return;
+    if(await busy(()=>rcall('artistCustomClear', b.dataset.artclr), 'Сброшено')) artLoad(); return; }
   if(b.dataset.arthide!==undefined){ const on=!!b.dataset.on, a=(S.art.list.find(x=>x.s===b.dataset.arthide)||{}).name||b.dataset.arthide;
     if(!confirm(on?`Скрыть страницу «${a}»? Она перестанет открываться.`:`Вернуть страницу «${a}»?`)) return;
-    b.disabled=true;
-    try{ const r=await rcall('artistHide', b.dataset.arthide, on); S.art.hidden=r.hidden; toast(on?'Страница скрыта':'Страница возвращена', true); artDraw(); }
-    catch(err){ toast(err.message||String(err)); b.disabled=false; } return; }
+    const r=await busy(()=>rcall('artistHide', b.dataset.arthide, on), on?'Страница скрыта':'Страница возвращена'); if(r){ S.art.hidden=r.hidden; artDraw(); } return; }
 });
 
 /** Вкладка «Ссылки»: все адреса для OBS и судей — с кнопкой «Копировать». Ключей тут нет: личные ссылки судей — в таблице. */

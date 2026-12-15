@@ -65,6 +65,17 @@
   .md i{font-style:normal;margin-left:6px}
   .empty{padding:30px 10px;text-align:center;color:var(--muted)}
   .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--panel2);border:1px solid var(--accent);border-radius:12px;padding:10px 16px;display:none}
+  .hero.cv{min-height:220px;display:flex;flex-direction:column;justify-content:flex-end;background:linear-gradient(180deg,rgba(11,4,22,.15) 0%,rgba(11,4,22,.88) 78%),var(--cv) center/cover no-repeat,var(--panel)}
+  .hero.cv:before{display:none}
+  .who{position:relative;display:flex;align-items:center;gap:16px}
+  .ava{flex:none;width:92px;height:92px;border-radius:50%;background:var(--ava) center/cover no-repeat;border:3px solid var(--accent);box-shadow:0 0 24px color-mix(in srgb,var(--accent) 55%,transparent)}
+  @media (max-width:560px){ .ava{width:70px;height:70px} }
+  .bio{position:relative;margin-top:12px;font-size:14px;line-height:1.55;white-space:pre-line;overflow-wrap:anywhere;color:#e6dcff}
+  .lk{position:relative;display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+  .lk a{font-size:13px;padding:7px 12px}
+  .tr.pin{background:color-mix(in srgb,var(--accent) 12%,transparent);border-radius:12px;border-top-color:transparent}
+  .pinlbl{font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--accent-hi)}
+  .edit{font-size:12px;text-align:center;margin-top:16px}
   .test{font-size:11px;letter-spacing:.1em;padding:4px 8px;border-radius:6px;background:#ff5f7e;color:#fff}
 </style>
 </head>
@@ -91,7 +102,16 @@ const medal = p => p===1?'🥇':p===2?'🥈':p===3?'🥉':'';
 const num = (x,d) => typeof x==='number' ? x.toLocaleString('ru-RU',{maximumFractionDigits:d==null?2:d}) : '—';
 function plural(n,a,b,c){ const m=n%10, h=n%100; return n+' '+(m===1&&h!==11?a:(m>=2&&m<=4&&(h<12||h>14))?b:c); }
 
-function artistHtml(a){
+// подпись ссылки по адресу, если артист её не задал
+const HOSTS=[[/music\.yandex/,'Яндекс Музыка'],[/spotify/,'Spotify'],[/music\.apple/,'Apple Music'],[/music\.youtube/,'YouTube Music'],[/youtu/,'YouTube'],[/soundcloud/,'SoundCloud'],[/vk\.(com|ru)/,'VK'],[/t\.me|telegram/,'Telegram'],[/bandcamp/,'Bandcamp'],[/zvuk/,'Звук'],[/instagram/,'Instagram'],[/tiktok/,'TikTok'],[/twitch/,'Twitch'],[/deezer/,'Deezer']];
+const hostName = u => { const h=(HOSTS.find(x=>x[0].test(u))||[])[1]; if(h) return h; try{ return new URL(u).hostname.replace(/^www\./,''); }catch(e){ return 'Ссылка'; } };
+const tkey = t => String(t||'').toLowerCase().replace(/[^a-zа-яё0-9]/gi,'');
+const okImg = v => /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(String(v||'')) ? v : '';
+const okColor = v => /^#[0-9a-f]{6}$/i.test(String(v||'')) ? v : '';
+
+function artistHtml(a, c){
+  c = c || {};
+  const listen = c.listen || {}, pin = tkey(c.pin);
   const m=arr(a.m), tracks=arr(a.tracks), year=arr(a.year).sort((x,y)=>y.y-x.y||x.place-y.place), aka=arr(a.aka);
   document.title = a.name + ' — НоуНейм Чарт';
   const badges = []
@@ -100,14 +120,25 @@ function artistHtml(a){
     .concat(m[1]?[`<span class="bd s">🥈 2 место${m[1]>1?' ×'+m[1]:''}</span>`]:[])
     .concat(m[2]?[`<span class="bd b">🥉 3 место${m[2]>1?' ×'+m[2]:''}</span>`]:[])
     .concat(year.filter(y=>y.place>3).map(y=>`<span class="bd">Трек года ${y.y} · ${y.place} место</span>`));
-  const tr = tracks.map(t=>`<div class="tr">
+  // закреплённый трек — наверх; «Слушать» — ссылка артиста, иначе публичная ссылка из таблицы
+  const ord = pin ? tracks.filter(t=>tkey(t.title)===pin).slice(0,1).concat(tracks.filter((t,i,A)=>!(tkey(t.title)===pin && A.findIndex(x=>tkey(x.title)===pin)===i))) : tracks;
+  const tr = ord.map((t,i)=>{ const isPin = pin && i===0 && tkey(t.title)===pin, lu = safeUrl(listen[tkey(t.title)]) || safeUrl(t.link);
+    return `<div class="tr${isPin?' pin':''}">
       <div class="pl ${t.place&&t.place<=3?'p'+t.place:''}"><b>${t.place?medal(t.place)||t.place:'—'}</b><span>${t.place&&t.of?'из '+t.of:''}</span></div>
-      <div class="ti"><b>${esc(t.title)}</b><span>${esc(t.mo)}${t.cur?'<span class="now">идёт</span>':''}${t.artist&&t.artist!==a.name?' · '+esc(t.artist):''}</span>
-        ${safeUrl(t.link)?`<a class="btn ls" href="${esc(safeUrl(t.link))}" target="_blank" rel="noopener">▶ Слушать</a>`:''}</div>
-      <div class="sc"><b>${t.pts!=null?num(t.pts,0):'—'}</b>${t.so!=null?'средняя '+num(t.so):'баллов'}</div></div>`).join('');
-  return `<div class="card hero"><div class="nm">${esc(a.name)}</div>
-      ${aka.length?`<div class="aka muted">также: ${aka.map(esc).join(', ')}</div>`:''}
-      ${badges.length?`<div class="badges">${badges.join('')}</div>`:''}</div>
+      <div class="ti">${isPin?'<div class="pinlbl">📌 Закреплено</div>':''}<b>${esc(t.title)}</b><span>${esc(t.mo)}${t.cur?'<span class="now">идёт</span>':''}${t.artist&&t.artist!==a.name?' · '+esc(t.artist):''}</span>
+        ${lu?`<a class="btn ls" href="${esc(lu)}" target="_blank" rel="noopener">▶ Слушать</a>`:''}</div>
+      <div class="sc"><b>${t.pts!=null?num(t.pts,0):'—'}</b>${t.so!=null?'средняя '+num(t.so):'баллов'}</div></div>`; }).join('');
+  const ava = okImg(c.img), cv = okImg(c.cover);
+  const links = arr(c.links).map(l=>({ u:safeUrl(l&&l.u), t:String(l&&l.t||'').trim() })).filter(l=>l.u);
+  const accent = okColor(c.color);
+  document.documentElement.style.setProperty('--accent', accent || '#a970ff');
+  document.documentElement.style.setProperty('--accent-hi', accent ? `color-mix(in srgb, ${accent} 60%, #fff)` : '#c6a2ff');
+  return `<div class="card hero${cv?' cv':''}" ${cv?`style="--cv:url('${cv}')"`:''}>
+      <div class="who">${ava?`<div class="ava" style="--ava:url('${ava}')"></div>`:''}<div style="min-width:0"><div class="nm">${esc(a.name)}</div>
+      ${aka.length?`<div class="aka muted">также: ${aka.map(esc).join(', ')}</div>`:''}</div></div>
+      ${badges.length?`<div class="badges">${badges.join('')}</div>`:''}
+      ${c.bio?`<div class="bio">${esc(c.bio)}</div>`:''}
+      ${links.length?`<div class="lk">${links.map(l=>`<a class="btn" href="${esc(l.u)}" target="_blank" rel="noopener nofollow">${esc(l.t||hostName(l.u))}</a>`).join('')}</div>`:''}</div>
     <div class="card"><div class="stats">
       <div class="stat"><b>${a.n||tracks.length}</b>${plural(a.n||tracks.length,'трек','трека','треков').replace(/^\d+ /,'')} в чарте</div>
       <div class="stat"><b>${a.best?a.best:'—'}</b>лучшее место</div>
@@ -116,7 +147,8 @@ function artistHtml(a){
     <div class="card"><h3>Треки</h3>${tr||'<div class="empty">Пока нет треков</div>'}</div>
     <div class="row"><button class="btn primary" id="share">Поделиться страницей</button>
       ${SUBMIT?`<a class="btn" href="${esc(SUBMIT)}" target="_blank" rel="noopener">Прислать трек в чарт</a>`:''}
-      <a class="btn" href="?${KEEP.replace(/&$/,'')}">Все артисты</a></div>`;
+      <a class="btn" href="?${KEEP.replace(/&$/,'')}">Все артисты</a></div>
+    <div class="edit muted">Это ваша страница? Оформите её в мини-приложении чарта в Telegram: вкладка «Я» → «Моя страница артиста».</div>`;
 }
 
 function listHtml(idx){
@@ -146,8 +178,11 @@ document.addEventListener('click', async e=>{
   if(Q.has('test')) $('hdr').innerHTML='<span class="test">ПРОВЕРКА</span>';
   const db = await NNC.open();
   if(SLUG){
-    db.on('pub/artists/'+SLUG, a=>{ $('app').innerHTML = a ? artistHtml(a)
-      : `<div class="card empty">Такой страницы нет. Возможно, артист попросил её скрыть.</div><div class="row"><a class="btn" href="?${KEEP.replace(/&$/,'')}">Все артисты</a></div>`; });
+    let A, C, gotA=false;
+    const draw = () => { if(!gotA) return; $('app').innerHTML = A ? artistHtml(A, C)
+      : `<div class="card empty">Такой страницы нет. Возможно, артист попросил её скрыть.</div><div class="row"><a class="btn" href="?${KEEP.replace(/&$/,'')}">Все артисты</a></div>`; };
+    db.on('pub/artists/'+SLUG, a=>{ A=a; gotA=true; draw(); });
+    db.on('pub/artistCustom/'+SLUG, c=>{ C=c; draw(); });
   } else {
     let list=[];
     db.on('pub/artistsIdx', idx=>{ const q=$('q')?$('q').value:''; $('app').innerHTML=listHtml(idx); list=arr(idx&&idx.list); $('q').value=q; drawList(list,q); });
