@@ -121,6 +121,8 @@
       async get(path) { return (await D.get(D.ref(db, ROOT + path))).val(); },
       set(path, v) { return D.set(D.ref(db, ROOT + path), v); },
       update(map) { const m = {}; Object.keys(map).forEach(p => { m[ROOT + p] = map[p]; }); return D.update(D.ref(db), m); },
+      // обложки стрима лежат в настоящей pub/scover и в песочнице тоже
+      async getReal(path) { return (await D.get(D.ref(db, path))).val(); },
       onConn(cb) { return D.onValue(D.ref(db, '.info/connected'), s => cb(!!s.val())); },
       now: () => Date.now() + skew,
     };
@@ -197,7 +199,7 @@
       scores, done: complete, order, avg, so, total, rank, maxRank: rated,
       viewers, vvotes: vw && vw.vvotes || 0,
       botN: vw && vw.botN || null, botR: vw && vw.botR || null, botVotes: vw && vw.bot || 0, vjury: vw && vw.vjury || null,
-      medals: t.medals || 0, cover: t.cover || '', coverHidden: !!t.cvh, cvh: t.cvh ? 1 : 0, streamNo: t.streamNo || 0,
+      medals: t.medals || 0, cover: t.cover || t.cv || '', coverHidden: !!t.cvh, cvh: t.cvh ? 1 : 0, streamNo: t.streamNo || 0,
     };
   }
 
@@ -290,25 +292,40 @@
   function myKey() { return Q.get('key') || localStorage.getItem('nnc-key') || ''; }
   /** Firebase → таблица: зовём после своей записи, не ждём (несколько записей подряд — один перенос). */
   let syncT = 0, syncK = null, syncCb = null;
-  function sync(k, cb) {
+  // ms — сколько ждать следующих нажатий: оценки судья ставит пачкой (5 критериев) — переносим одним запросом
+  function sync(k, cb, ms) {
     if (!live()) return;
     syncK = k || syncK; syncCb = cb || syncCb;
     clearTimeout(syncT);
     syncT = setTimeout(() => { const kk = syncK; syncK = null;
-      api('sync', { key: myKey(), k: kk || '' }).then(r => syncCb && syncCb(null, r)).catch(e => syncCb && syncCb(e)); }, 400);
+      api('sync', { key: myKey(), k: kk || '' }).then(r => syncCb && syncCb(null, r)).catch(e => syncCb && syncCb(e)); }, ms || 400);
   }
   /** Таблица → Firebase: заявки бота, донаты, Twitch. Страница ведущего зовёт фоном раз в 10 с. */
   function tick() { if (live()) api('tick', { key: myKey() }).catch(() => {}); }
   /** Обложка: адрес в базе или у Apps Script (как старый оверлей). */
+  /** Обложка из базы: 'https://…' — как есть, 'd:<id>' — картинка из pub/scover (её кладёт скрипт). null — в базе нет. */
+  const cvMem = {};
+  async function cvSrc(c) {
+    if (/^https?:\/\//i.test(c)) return { src: c };
+    if (c.indexOf('d:') !== 0 || useMock) return null;
+    const id = c.slice(2);
+    if (!cvMem[id]) cvMem[id] = open().then(db => db.getReal ? db.getReal('pub/scover/' + id) : null).catch(() => null);
+    const v = await cvMem[id];
+    if (typeof v === 'string' && v.indexOf('data:') === 0) return { src: v };
+    delete cvMem[id];   // ещё не залили — спросим снова в следующий раз
+    return null;
+  }
   async function cover(cur) {
-    if (cur.cover) return cur.coverHidden ? null : { src: cur.cover };
+    if (cur.coverHidden) return null;
+    if (cur.cover) { const c = await cvSrc(cur.cover); if (c) return c; }
     if (useMock || !window.NNC_EXEC) return null;
     try { const j = await api('cover', { row: cur.row, title: cur.title }); return j.cover; } catch (e) { return null; }
   }
 
   /** Обложка как у getCover: {src} | {pending} | null — для страниц, которые сами ждут pending (топ, очередь). */
   async function coverRaw(t) {
-    if (t.cover) return { src: t.cover };
+    if (t.cvh) return null;
+    if (t.cover) { const c = await cvSrc(t.cover); if (c) return c; }
     if (useMock || !window.NNC_EXEC) return null;
     const j = await api('cover', { row: t.row, title: t.title });
     return j.cover;
@@ -320,7 +337,7 @@
     const S = { cfg: {}, live: {}, tracks: {} };
     let tm = 0;
     const emit = () => { if (tm) return; tm = setTimeout(() => { tm = 0; cb(build()); }, 0); };
-    const pick = (t, k) => ({ row: t.row, num: t.num, type: t.type || '', artist: t.artist, title: t.title, medals: t.medals || 0, cvh: t.cvh || 0, cover: t.cover || '', k });
+    const pick = (t, k) => ({ row: t.row, num: t.num, type: t.type || '', artist: t.artist, title: t.title, medals: t.medals || 0, cvh: t.cvh || 0, cover: t.cover || t.cv || '', k });
     function build() {
       const all = Object.keys(S.tracks).map(k => Object.assign({ k }, S.tracks[k]));
       const rated = all.filter(t => typeof t.total === 'number' && t.total > 0);

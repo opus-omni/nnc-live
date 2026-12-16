@@ -6,7 +6,7 @@
 <title>НоуНейм Чарт — судейская (живая)</title>
 <link rel="stylesheet" href="assets.css">
 <script src="config.js?v=12"></script>
-<script src="live.js?v=14"></script>
+<script src="live.js?v=15"></script>
 <link rel="stylesheet" href="yearjudge.css?v=13">
 <style>
   :root{
@@ -104,7 +104,7 @@
   .sf:first-of-type{border-top:0}
   .sf label{display:block;font-weight:700;margin-bottom:6px}
   .sf .in{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-  .sf input:not([type=checkbox]),.sf textarea{width:140px;font:inherit;color:var(--text);background:rgba(10,3,24,.6);border:1px solid var(--line);border-radius:10px;padding:9px 12px;outline:none}
+  .sf input:not([type=checkbox]),.sf textarea,#cnFind{width:140px;font:inherit;color:var(--text);background:rgba(10,3,24,.6);border:1px solid var(--line);border-radius:10px;padding:9px 12px;outline:none}
   .sf textarea{width:100%;font-size:14px;resize:vertical}
   .sf input.wide{width:220px}
   .sf input:focus,.sf textarea:focus{border-color:var(--accent)}
@@ -147,6 +147,17 @@
   .hl b{font-weight:400;color:var(--text)}
   .hl .bad{color:var(--warn)}
   [hidden]{display:none!important}
+  .myavg{margin-top:12px;display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;font-size:14px}
+  .myavg:empty{display:none}
+  .myavg.full{padding:12px 16px;border-radius:14px;background:rgba(139,92,246,.16);border:1px solid rgba(180,140,255,.35)}
+  .myavg.full b{font-size:34px;line-height:1;color:var(--accent-hi);font-weight:400}
+  .coins table{width:100%;border-collapse:collapse;font-size:14px}
+  .coins td,.coins th{padding:7px 8px;border-bottom:1px solid rgba(180,140,255,.12);text-align:left;vertical-align:top}
+  .coins th{font-size:12px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.06em}
+  .coins td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .coins tr.sel td{background:rgba(139,92,246,.18)}
+  .coins tbody tr{cursor:pointer}
+  .coins .plus{color:#7ee2a8} .coins .minus{color:#ff9aa8}
 </style>
 </head>
 <body>
@@ -190,6 +201,7 @@
   <div class="card" id="scoreCard" hidden>
     <h3>Ваши оценки</h3>
     <div id="crits"></div>
+    <div class="myavg" id="myAvg"></div>
   </div>
 
   <div class="card" id="sumCard" hidden>
@@ -304,7 +316,7 @@ function voteHtml(){
 }
 
 /* «Трек из чата»: сообщения читает вкладка ведущего (как старая панель), заявки с никами видит только ведущий */
-const CP = { ws:null, ok:false, want:false, buf:[], sending:false, row:0, spinKey:'', spinEnd:0 };
+const CP = { ws:null, ok:false, want:false, buf:[], sending:false, row:0, spinKey:'', spinEnd:0, local:{}, rt:0 };
 function cpData(){ const pub=S.live.chat; if(!pub) return null; const a=S.adm&&S.adm.chat; return a && a.id===pub.id ? Object.assign({}, pub, a, { until: pub.until }) : pub; }
 function cpWatch(){
   const c=cpData(), on=!!(S.me && S.me.adm && NNC.live() && c && c.phase==='collect' && c.chan);
@@ -330,7 +342,16 @@ function cpLine(ws, line){
   const tags={}; (m[1]||'').split(';').forEach(kv=>{ const i=kv.indexOf('='); if(i>0) tags[kv.slice(0,i)]=kv.slice(i+1); });
   const text=m[3].replace(/^\u0001ACTION |\u0001$/g,'').trim(), cmd=String(c.cmd||'').toLowerCase();
   if(!(cmd && text.toLowerCase().indexOf(cmd)===0) && !cpIsCmd(text)) return;
-  CP.buf.push({ u:m[2], n:(tags['display-name']||m[2]).replace(/\\s/g,' '), text });
+  const n=(tags['display-name']||m[2]).replace(/\\s/g,' ');
+  CP.buf.push({ u:m[2], n, text });
+  // ведущий видит заявку сразу, не дожидаясь ответа таблицы
+  CP.local[m[2].toLowerCase()] = { u:m[2].toLowerCase(), n, text, id:c.id, at:Date.now() };
+  if(!CP.rt) CP.rt=setTimeout(()=>{ CP.rt=0; render(); }, 300);
+}
+/** Заявки этого сбора, которые таблица ещё не вернула. */
+function cpPending(c){
+  const have={}; (c.entries||[]).forEach(e=>{ have[String(e.u||'').toLowerCase()]=1; });
+  return Object.keys(CP.local).map(u=>CP.local[u]).filter(e=>e.id===c.id && !have[e.u]);
 }
 async function cpFlush(){
   if(!CP.buf.length || CP.sending) return;
@@ -355,12 +376,14 @@ function chatHtml(){
   const c=cpData();
   if(!S.me.adm) return c ? `<div class="vote"><span class="vstat">💬 Трек из чата: ${c.phase==='collect'?'зрители присылают треки':(c.phase==='spin'?'крутится колесо':'никто не прислал')}</span></div>` : '';
   if(!c) return '';
-  const list = (c.entries||[]).length ? `<div class="muted" style="font-size:12px;margin-top:8px">Заявки:</div><div class="chips">${c.entries.slice().reverse().map(e=>{ const m=cpMatch(e), win=c.phase==='spin'&&c.winner&&e.n===c.winner.n;
+  const pend = c.phase==='collect' ? cpPending(c) : [];
+  const list = pend.length ? `<div class="muted" style="font-size:12px;margin-top:8px">Заявки:</div><div class="chips">${pend.slice().reverse().map(e=>`<span title="ещё записывается в таблицу"><b>${esc(e.n)}</b>: ${esc(e.text)} <span class="muted">…</span></span>`).join('')}${(c.entries||[]).slice().reverse().map(e=>`<span><b>${esc(e.n)}</b>: ${cpEntry(e)}</span>`).join('')}</div>`
+    : (c.entries||[]).length ? `<div class="muted" style="font-size:12px;margin-top:8px">Заявки:</div><div class="chips">${c.entries.slice().reverse().map(e=>{ const m=cpMatch(e), win=c.phase==='spin'&&c.winner&&e.n===c.winner.n;
       return `<span class="${win?'win':''}"><b>${esc(e.n)}</b>: ${cpEntry(e)}${m?` <span style="color:#5fe3c0">· ${esc(cpQLabel(m))}</span>`:''}</span>`; }).join('')}</div>` : '';
   if(c.phase==='collect'){ const left=(c.until-Date.now())/1000;
-    return `<div class="cp"><b>💬 Трек из чата</b> <span class="muted">осталось <b data-cpleft>${left>0?mmss(left):'подсчёт…'}</b> · заявок: <b>${c.n||0}</b> · ${CP.ok?'<span style="color:#5fe3c0">чат подключён</span>':'подключаюсь к чату…'}</span>
+    return `<div class="cp"><b>💬 Трек из чата</b> <span class="muted">осталось <b data-cpleft>${left>0?mmss(left):'подсчёт…'}</b> · заявок: <b>${(c.n||0)+pend.length}</b> · ${CP.ok?'<span style="color:#5fe3c0">чат подключён</span>':'подключаюсь к чату…'}</span>
       <div class="muted" style="font-size:12px;margin-top:4px">В чат: «${esc(c.cmd)} Исполнитель — Название». Сообщения читает эта вкладка — не закрывайте её до конца сбора.</div>${list}
-      <div class="row"><button class="btn primary" id="cpSpin" ${c.n?'':'disabled'}>🎡 Крутить сейчас</button><button class="btn" id="cpCancel">Отмена</button></div></div>`; }
+      <div class="row"><button class="btn primary" id="cpSpin" ${(c.n||pend.length)?'':'disabled'}>🎡 Крутить сейчас</button><button class="btn" id="cpCancel">Отмена</button></div></div>`; }
   if(c.phase==='empty') return `<div class="cp"><b>💬 Трек из чата:</b> <span class="muted">никто не прислал трек</span>
       <div class="row"><button class="btn primary" id="cpStart">Собрать ещё раз</button><button class="btn" id="cpCancel">Закрыть</button></div></div>`;
   // колесо: показываем результат, когда оно докрутится на стриме
@@ -458,10 +481,10 @@ function goQuiet(el, fast){
   fade.t=setInterval(()=>{ const k=Math.min(1,(performance.now()-t0)/dur); el.volume=from+(to-from)*k; if(k>=1){ clearInterval(fade.t); fade.on=false; pnote('Тихо: ' + Math.round(el.volume*100) + '% — громкость можно вернуть'); } }, 50);
 }
 function loadCover(t){
-  const key = S.k + '|' + (t.cover||'');
+  const key = S.k + '|' + (t.cover||t.cv||'');
   if(S.cover && S.cover.key===key) return;
   S.cover = { key, src:null };
-  NNC.cover({ row:t.row, title:t.title, cover:t.cover }).then(c=>{ if(S.cover.key===key){ S.cover.src = c && c.src || null; render(); } });
+  NNC.cover({ row:t.row, title:t.title, cover:t.cover||t.cv||'' }).then(c=>{ if(S.cover.key===key){ S.cover.src = c && c.src || null; render(); } });
 }
 function queueKeys(){ return Object.keys(S.tracks).filter(k=>S.tracks[k].q && k!==S.k).sort((a,b)=>S.tracks[a].q-S.tracks[b].q); }
 function listen(k){ write({ 'pub/live/cur': k, 'pub/live/hidden': false, 'pub/live/coverHidden': false }); }
@@ -472,7 +495,8 @@ function write(map, okMsg){
   return S.db.update(map).then(()=>{ $('lat').textContent = 'сохранено за ' + Math.round(performance.now()-t0) + ' мс'; if(okMsg) toast(okMsg, true);
       // следом — в таблицу (Apps Script, фоном): страница его не ждёт
       if(NNC.live()){ $('sheet').textContent='→ таблица…'; $('sheet').className='lat';
-        NNC.sync(S.k, (e)=>{ $('sheet').textContent = e ? 'таблица: ' + (e.message||e) : 'в таблице ✓'; $('sheet').className = e ? 'lat bad' : 'lat'; }); } })
+        const onlyScores = Object.keys(map).every(p=>/^pub\/(scores|done)\//.test(p));
+        NNC.sync(S.k, (e)=>{ $('sheet').textContent = e ? 'таблица: ' + (e.message||e) : 'в таблице ✓'; $('sheet').className = e ? 'lat bad' : 'lat'; }, onlyScores ? 1500 : 400); } })
     .catch(e=>toast('Не сохранилось: ' + (e.message||e)));
 }
 
@@ -532,6 +556,12 @@ function render(){
       ? `<div class="crit"><div class="crit-h"><div><div>Поп — общая оценка</div><div class="crit-hint">в чарт месяца не идёт</div></div><div class="crit-val">${mine[0]===''?'':mine[0]}</div></div>${scale('pop', mine[0])}</div>`
       : (cfg.criteria||[]).map((cr,ci)=>`<div class="crit"><div class="crit-h"><div><div>${esc(cr.name)}</div><div class="crit-hint">${esc(cr.hint||'')}</div></div><div class="crit-val">${mine[ci]===''?'':mine[ci]}</div></div>${scale(ci, mine[ci])}</div>`).join('');
     if($('crits').innerHTML!==html) $('crits').innerHTML = html;
+    // своя средняя — её судья называет на стриме
+    const nums = (pop ? mine.slice(0,1) : mine).filter(v=>v!==''&&v!=null), N=pop?1:(cfg.criteria||[]).length||5;
+    const ah = !nums.length ? '' : nums.length<N
+      ? `<span class="muted">Ваша средняя пока: <b>${fmt(nums.reduce((a,b)=>a+b,0)/nums.length,1)}</b> · оценено ${nums.length} из ${N}</span>`
+      : `<span>Ваша средняя</span><b>${fmt(nums.reduce((a,b)=>a+b,0)/nums.length,1)}</b>${pop?'':`<span class="muted">сумма ${nums.reduce((a,b)=>a+b,0)} из ${N*10}</span>`}`;
+    if($('myAvg').innerHTML!==ah){ $('myAvg').innerHTML=ah; $('myAvg').classList.toggle('full', nums.length>=N); }
   }
   if(c){
     $('sPts').textContent = c.total==='-' ? 'ПОП' : (typeof c.total==='number' ? Math.round(c.total) : '—');
@@ -746,7 +776,7 @@ function setChanged(d, e){
 function renderSettings(defs){
   S.setDefs=defs; S.setDirty=false;
   const groups=[]; defs.forEach(d=>{ if(groups.indexOf(d.group)<0) groups.push(d.group); });
-  const tabs=groups.concat(['Новый месяц','Артисты','Ссылки']);
+  const tabs=groups.concat(['Новый месяц','Артисты','Опус-коины','Ссылки']);
   if(tabs.indexOf(S.setTab)<0) S.setTab=tabs[0];
   $('setCard').innerHTML = `<h3>Настройки</h3>
     <div class="muted" style="font-size:13px">Те же настройки, что в старой панели: меняются сразу для всех.</div>
@@ -757,17 +787,20 @@ function renderSettings(defs){
           ${d.unit?`<span class="u">${esc(d.unit)}</span>`:''}
           ${d.changed?`<button class="btn sm def" data-sdef="${d.key}" title="Вернуть значение по умолчанию">↺ по умолчанию${d.type==='text'?'':': '+esc(setStr(d,d.def))}</button>`:''}</div>
         <div class="h">${esc(d.hint||'')}</div>${d.status?`<div class="h" style="color:var(--accent-hi)">${esc(d.status)}</div>`:''}</div>`).join('') + `</div>`).join('') +
-    `<div class="sbar" style="${/^(Новый месяц|Артисты|Ссылки)$/.test(S.setTab)?'display:none':''}"><button class="btn primary" id="setSave" disabled>Сохранить</button><button class="btn" id="setReset" style="display:none">Отменить изменения</button><span class="muted" id="setMsg" style="font-size:13px"></span></div>` +
+    `<div class="sbar" style="${/^(Новый месяц|Артисты|Опус-коины|Ссылки)$/.test(S.setTab)?'display:none':''}"><button class="btn primary" id="setSave" disabled>Сохранить</button><button class="btn" id="setReset" style="display:none">Отменить изменения</button><span class="muted" id="setMsg" style="font-size:13px"></span></div>` +
     `<div data-sgrp="Новый месяц" style="${S.setTab==='Новый месяц'?'':'display:none'}">${monthHtml()}</div>` +
     `<div data-sgrp="Артисты" style="${S.setTab==='Артисты'?'':'display:none'}">${artHtml()}</div>` +
+    `<div data-sgrp="Опус-коины" style="${S.setTab==='Опус-коины'?'':'display:none'}"><div class="coins" id="coinsBox"><div class="muted">Загружаю…</div></div></div>` +
     `<div data-sgrp="Ссылки" style="${S.setTab==='Ссылки'?'':'display:none'}">${linksHtml()}</div>`;
+  if(S.setTab==='Опус-коины') setTimeout(()=>S.coins?coinsDraw():coinsLoad(),0);
 }
 function setTabShow(g){
   S.setTab=g;
   document.querySelectorAll('[data-stab]').forEach(b=>b.classList.toggle('on', b.dataset.stab===g));
   document.querySelectorAll('[data-sgrp]').forEach(x=>x.style.display = x.dataset.sgrp===g ? '' : 'none');
-  const bar=document.querySelector('.sbar'); if(bar) bar.style.display = /^(Новый месяц|Артисты|Ссылки)$/.test(g) ? 'none' : '';
+  const bar=document.querySelector('.sbar'); if(bar) bar.style.display = /^(Новый месяц|Артисты|Опус-коины|Ссылки)$/.test(g) ? 'none' : '';
   if(g==='Артисты') artLoad();
+  if(g==='Опус-коины') coinsLoad();
 }
 function setTabDirty(){
   document.querySelectorAll('[data-stab]').forEach(b=>b.classList.toggle('dirty',
@@ -887,6 +920,46 @@ document.addEventListener('click', e=>{ const b=e.target.closest('[data-jren]');
 });
 document.addEventListener('click', async e=>{ const b=e.target.closest('[data-copy]'); if(!b) return;
   try{ await navigator.clipboard.writeText(b.dataset.copy); toast('Скопировано', true); }catch(err){ toast('Не скопировалось — выделите и скопируйте вручную'); } });
+/* ---------- опус-коины зрителей: видит и правит только ведущий (ники публично не показываем) ---------- */
+async function coinsLoad(){
+  if(!$('coinsBox')) return;
+  if(!NNC.live()){ S.coins={ users:[{id:'123456789',nick:'@demo_viewer',bal:12,got:15,spent:3,last:Date.now()}], recent:[{at:Date.now(),id:'123456789',nick:'@demo_viewer',n:3,why:'Оценка трека',track:'Демо — трек'}], perVote:3 }; coinsDraw(); return; }
+  if(!S.coins) $('coinsBox').innerHTML='<div class="muted">Загружаю… (до 10 секунд)</div>';
+  try{ S.coins=await rcall('coinsList'); coinsDraw(); }catch(e){ $('coinsBox').innerHTML='<div class="muted">Не загрузилось: '+esc(e.message||e)+'</div>'; }
+}
+function coinsDraw(){
+  const C=S.coins, box=$('coinsBox'); if(!C||!box) return;
+  const f=(S.coinsF||'').toLowerCase(), sel=S.coinsSel||'';
+  const us=C.users.filter(u=>!f || u.nick.toLowerCase().indexOf(f)>=0 || u.id.indexOf(f)>=0);
+  const dt=t=>t?new Date(t).toLocaleString('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'';
+  const su=C.users.find(u=>u.id===sel);
+  box.innerHTML = `<div class="muted" style="font-size:13px">Опус-коины зрители получают в мини-приложении за оценку дослушанного трека${C.perVote?` (${C.perVote} за трек)`:''} и тратят на подъём своего трека. Здесь — у кого сколько, и можно начислить или списать. Видно только ведущему.</div>
+    <div class="sf" style="margin-top:12px"><label>Начислить или списать</label>
+      <div class="in"><input id="cnId" placeholder="Telegram ID" inputmode="numeric" value="${esc(sel)}" style="width:150px"><input id="cnNick" placeholder="ник (необязательно)" value="${esc(su?su.nick:'')}" style="width:160px">
+        <input id="cnN" placeholder="±коинов" inputmode="numeric" style="width:90px"><input id="cnWhy" placeholder="за что" class="wide" style="flex:1;min-width:160px">
+        <button class="btn primary" id="cnAdd">Записать</button></div>
+      <div class="h">Плюс — начислить, минус — списать (например, −5). Нажмите на зрителя в списке — подставится его ID.${su?` Сейчас у ${esc(su.nick||su.id)}: <b>${su.bal}</b>.`:''}</div></div>
+    <div class="row" style="margin-top:6px"><input id="cnFind" placeholder="Поиск по нику или ID" value="${esc(S.coinsF||'')}" style="width:220px"><span class="muted">зрителей: ${C.users.length} · всего на руках: ${C.users.reduce((a,u)=>a+u.bal,0)}</span><button class="btn sm" id="cnReload">↻ Обновить</button></div>
+    <table><thead><tr><th>Зритель</th><th>Telegram ID</th><th class="n">Баланс</th><th class="n">Получил</th><th class="n">Потратил</th><th>Последнее</th></tr></thead><tbody>
+    ${us.map(u=>`<tr data-cnsel="${esc(u.id)}" class="${u.id===sel?'sel':''}"><td>${esc(u.nick||'—')}</td><td class="muted">${esc(u.id)}</td><td class="n"><b>${u.bal}</b></td><td class="n plus">+${u.got}</td><td class="n minus">${u.spent?'−'+u.spent:'0'}</td><td class="muted">${dt(u.last)}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">Пока никого</td></tr>'}
+    </tbody></table>
+    <h4 style="margin:18px 0 4px">Последние операции</h4>
+    <table><tbody>${C.recent.map(o=>`<tr><td class="muted" style="white-space:nowrap">${dt(o.at)}</td><td>${esc(o.nick||o.id)}</td><td class="n ${o.n>0?'plus':'minus'}">${o.n>0?'+':'−'}${Math.abs(o.n)}</td><td>${esc(o.why)}${o.track?` <span class="muted">· ${esc(o.track)}</span>`:''}</td></tr>`).join('') || '<tr><td class="muted">Пока пусто</td></tr>'}</tbody></table>`;
+}
+document.addEventListener('click', async e=>{
+  const r=e.target.closest('[data-cnsel]'); if(r){ S.coinsSel=r.dataset.cnsel===S.coinsSel?'':r.dataset.cnsel; coinsDraw(); return; }
+  if(e.target.id==='cnReload'){ coinsLoad(); return; }
+  if(e.target.id!=='cnAdd') return;
+  const id=$('cnId').value.trim(), n=Math.round(Number(String($('cnN').value).replace(/[−–]/g,'-').replace(',','.'))), why=$('cnWhy').value.trim(), nick=$('cnNick').value.trim();
+  if(!/^\d{3,15}$/.test(id)) return toast('Нужен Telegram ID зрителя — число');
+  if(!n) return toast('Сколько начислить: целое число, не ноль');
+  if(!NNC.live()) return toast('В проверочном режиме таблица не меняется');
+  e.target.classList.add('busy');
+  try{ S.coins=await rcall('coinsAdd', id, n, why, nick); S.coinsSel=id; coinsDraw(); toast((n>0?'Начислено ':'Списано ')+Math.abs(n), true); }
+  catch(err){ toast(err.message||String(err)); }
+  finally{ if(e.target) e.target.classList.remove('busy'); }
+});
+document.addEventListener('input', e=>{ if(e.target.id==='cnFind'){ S.coinsF=e.target.value; const p=e.target.selectionStart; coinsDraw(); const x=$('cnFind'); x.focus(); x.setSelectionRange(p,p); } });
 function monthHtml(){
   const d=new Date(); d.setDate(1); d.setMonth(d.getMonth()-1);
   const def=String(d.getMonth()+1).padStart(2,'0')+'.'+String(d.getFullYear()).slice(2);

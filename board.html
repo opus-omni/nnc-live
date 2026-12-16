@@ -5,7 +5,7 @@
 <meta charset="utf-8">
 <link rel="stylesheet" href="assets.css">
 <script src="config.js?v=11"></script>
-<script src="live.js?v=11"></script>
+<script src="live.js?v=15"></script>
 <style>
   :root{ --text:#f6f1ff; --muted:#a998d4; --accent:#8b5cf6; --accent2:#b48cff; --hi:#d2b8ff; --ink:#120626;
          --gold1:#ffe08a; --gold2:#ffb347; --gold3:#ff8a3d;
@@ -198,17 +198,17 @@ let lastKey = '';
 const covers = {};   // 'row|title' -> {src} | 'wait'
 function cover(t, tries){
   tries = tries||0;
-  const k = t.row+'|'+t.title+(t.cvh?'|h':'');   // обложку скрыли/вернули — другой ключ, запросим заново
-  if(covers[k] && covers[k]!=='wait' && !tries) return;
+  const k = t.row+'|'+t.title+(t.cvh?'|h':'')+'|'+(t.cover||'');   // обложку скрыли/вернули — другой ключ, запросим заново
+  if(covers[k] && covers[k]!=='wait' && !tries && !(covers[k].miss && Date.now()-covers[k].miss>60000)) return;
   covers[k] = 'wait';
   NNC.coverRaw(t).then(c=>{
     if(c && c.pending && tries<20){ setTimeout(()=>cover(t, tries+1), 4000); return; }
-    if(!(c && c.src)){ covers[k] = {src:null}; return; }
+    if(!(c && c.src)){ covers[k] = {src:null, miss:Date.now()}; return; }
     const im = new Image();
     im.onload = ()=>{ covers[k] = {src:c.src}; paintCovers(); };
-    im.onerror = ()=>{ covers[k] = {src:null}; };
+    im.onerror = ()=>{ covers[k] = {src:null, miss:Date.now()}; };
     im.src = c.src;
-  }).catch(()=>{ covers[k] = {src:null}; });
+  }).catch(()=>{ covers[k] = {src:null, miss:Date.now()}; });
 }
 function paintCovers(){
   document.querySelectorAll('.cv[data-ck]').forEach(el=>{
@@ -235,7 +235,7 @@ function drawTop(b){
     const cls = ['r', 'p'+t.place, dn?'dn':'', first||p==null ? 'enter' : '', p!=null && p>t.place ? 'up' : ''].join(' ');
     return `<div class="${cls}" data-row="${t.row}" style="${first?`animation-delay:${i*70}ms`:''}">
       <div class="pl">${t.place}</div>
-      <div class="cv none" data-ck="${esc(t.row+'|'+t.title+(t.cvh?'|h':''))}"></div>
+      <div class="cv none" data-ck="${esc(t.row+'|'+t.title+(t.cvh?'|h':'')+'|'+(t.cover||''))}"></div>
       <div class="nm"><div class="t">${esc(t.title)}</div><div class="a">${esc(t.artist)}${md(t.medals)}</div></div>
       <div class="bar"><i style="transform:scaleX(${first?0:Math.min(1,t.total/(b.maxPts||200))})" data-w="${Math.min(1,t.total/(b.maxPts||200))}"></i></div>
       <div class="pts">${t.total}<small>СР ${fmt(t.so)}</small></div>
