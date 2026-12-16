@@ -441,7 +441,8 @@ function renderPlayer(){
   if(!m){ box.innerHTML = S.priv===null ? '' : (S.priv.link ? `<div class="row"><a class="btn primary" href="${esc(safeUrl(S.priv.link))}" target="_blank" rel="noopener">▶ Слушать (откроется вкладка)</a></div>` : '<div class="row muted">Нет ссылки на трек</div>'); return; }
   if(m.kind==='audio'){
     box.innerHTML = `<audio id="pA" controls></audio><div class="row" style="margin-top:4px"><a class="btn sm" href="${esc(safeUrl(m.src))}" target="_blank" rel="noopener">↓ Скачать</a></div><div class="pnote" id="pNote"></div>`;
-    const el=$('pA'); el.src=m.src; const v=parseFloat(localStorage.getItem('nnc-vol')); el.volume=isFinite(v)?v:0.9;
+    // файл только на Диске (m.drive без m.bot): браузеру Диск не отдаёт — ждём файл через сервер (getAudio ниже)
+    const el=$('pA'); if(!(m.drive && !m.bot)) el.src=m.src; const v=parseFloat(localStorage.getItem('nnc-vol')); el.volume=isFinite(v)?v:0.9;
     el.addEventListener('volumechange', ()=>{ if(!fade.on) localStorage.setItem('nnc-vol', el.volume); });
     fadeReset();
     // конец первого прослушивания: громкость плавно уходит до уровня из настроек (FADE_LEVEL/FADE_SECONDS), как в старой панели
@@ -451,7 +452,7 @@ function renderPlayer(){
     // файл через сервер целиком — тогда работает перемотка (PuzzleBot отдаёт поток без неё)
     if(NNC.live()){
       const row = S.tracks[k] && S.tracks[k].row, want = key;
-      pnote('Догружаю файл для перемотки…');
+      pnote(m.drive && !m.bot ? 'Загружаю файл с Диска…' : 'Догружаю файл для перемотки…');
       NNC.call('getAudio', row).then(r=>{ const f = r && r.res; if(S.playerK!==want) return;
         if(!f || f.error){ pnote(f && f.error || '', !(f && f.big)); return; }
         const bin=atob(f.data), u=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) u[i]=bin.charCodeAt(i);
