@@ -158,6 +158,14 @@
   .md i.b{background:radial-gradient(circle at 35% 30%,#ffe2c8 0,#f0a46a 40%,#c06a2c 78%,#7d3f14);box-shadow:0 0 .45em rgba(240,140,80,.6),inset 0 0 0 .07em rgba(90,40,5,.55)}
   .md i.b::after{color:#5e2c08}
   .md b.s{color:#ececff} .md b.b{color:#f6b27e}
+  /* ===== топ под размер источника (live): заполняет всё окно ===== */
+  .top.fit{padding:0;height:100vh;box-sizing:border-box}
+  .top.fit .card{max-width:none;margin:0;height:100vh;box-sizing:border-box;display:flex;flex-direction:column}
+  .top.fit .in{flex:1;display:flex;flex-direction:column;min-height:0}
+  .top.fit .rows{flex:1;min-height:0}
+  .top.fit .r{flex:1}
+  .top.fit.measure .card{height:auto}
+  .top.fit.measure .r{flex:none}
 </style>
 </head>
 <body>
@@ -233,7 +241,7 @@ function drawTop(b){
       <div class="pts">${t.total}<small>СР ${fmt(t.so)}</small></div>
     </div>`;
   }).join('');
-  root.innerHTML = `<div class="top ${P.compact?'compact':''}"><div class="card"><div class="pat">${PAT}</div><div class="glow"></div><div class="in">
+  root.innerHTML = `<div class="top ${P.compact?'compact':(P.fit==='0'?'':'fit')}"><div class="card"><div class="pat">${PAT}</div><div class="glow"></div><div class="in">
       <div class="head">
         <div class="disc spin"></div>
         <div><div class="kick"><b class="w">НОУНЕЙМ ЧАРТ</b>лучшие треки месяца</div><h1>ТОП-${N}</h1></div>
@@ -308,7 +316,24 @@ if(SLIDE) setInterval(()=>{
   setTimeout(()=>{ Q.track.style.transition=''; if(Q.x <= -Q.w){ Q.x += Q.w; Q.track.style.transform = `translate3d(${Q.x}px,0,0)`; } }, 950);
 }, 4000);
 
-function draw(b){ (PAGE==='queue' ? drawQueue : drawTop)(b); }
+// топ под размер источника: самый крупный шрифт, при котором всё влезает и названия не режутся сильнее 14em
+function fitTop(){
+  const t = root.querySelector('.top.fit'); if(!t) return;
+  const card = t.querySelector('.card'), H = innerHeight;
+  const ok = f => { t.style.fontSize = f+'px';
+    // узор фона карточки нарочно шире и выше её — меряем саму карточку и строки, а не прокрутку
+    if(card.getBoundingClientRect().height > H + 1) return false;
+    const rows = t.querySelector('.rows'); if(rows && rows.scrollWidth > rows.clientWidth + 1) return false;
+    const nm = t.querySelector('.r .nm'); return !nm || nm.clientWidth >= 14*f; };
+  t.classList.add('measure');
+  let lo = 6, hi = 120;
+  for(let i=0;i<14;i++){ const m = (lo+hi)/2; if(ok(m)) lo = m; else hi = m; }
+  t.style.fontSize = lo.toFixed(2)+'px';
+  t.classList.remove('measure');
+}
+addEventListener('resize', ()=>{ clearTimeout(fitTop.t); fitTop.t = setTimeout(fitTop, 100); });
+
+function draw(b){ (PAGE==='queue' ? drawQueue : drawTop)(b); if(PAGE==='top') fitTop(); }
 // следующий опрос — только после ответа на предыдущий (без наслоения запросов)
 const EVERY = PAGE==='queue' ? 5000 : 10000;
 // живая версия: изменения приходят из Firebase сами (live.js), без опроса
