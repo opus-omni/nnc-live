@@ -388,7 +388,7 @@ function countTo(el, to){
   requestAnimationFrame(step);
 }
 
-function labHtml(st, j){ const l = st.labels||{}; return l[j] ? esc(l[j])+'<small>гость</small>' : esc(j); }
+function labHtml(st, j){ const l = st.labels||{}; return l[j] ? esc(l[j])+(/^гост/i.test(j)?'<small>гость</small>':'') : esc(j); }
 function loadCover(cur, tries){
   tries = tries||0;
   const key = coverKey(cur);

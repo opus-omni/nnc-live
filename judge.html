@@ -284,7 +284,7 @@ S.adm = null;   // то, что Apps Script отдаёт ведущему по �
 function loadAdm(){
   if(!S.me || !S.me.adm || !NNC.live() || loadAdm.busy) return;
   loadAdm.busy = true;
-  NNC.api('adm', { key: NNC.myKey() }).then(a=>{ S.adm=a; cpWatch(); render(); }).catch(e=>console.warn('adm', e)).finally(()=>{ loadAdm.busy=false; });
+  NNC.api('adm', { key: NNC.myKey() }).then(a=>{ S.adm=a; cpWatch(); render(); jLinksFill(); }).catch(e=>console.warn('adm', e)).finally(()=>{ loadAdm.busy=false; });
 }
 const twOn = () => !!(S.adm && S.adm.health && S.adm.health.tw!=null);
 function voteOf(){ const v=S.live.vote; return v && S.k && v.k===S.k ? v : null; }
@@ -718,6 +718,7 @@ function setView(v){
 }
 async function loadSettings(){
   const box=$('setCard'); box.innerHTML='<div class="empty">Загружаю настройки…</div>';
+  if(!S.adm || !S.adm.links) loadAdm();   // личные ссылки жюри для вкладки «Ссылки»
   try{ renderSettings(await rcall('getSettings')); }
   catch(e){ box.innerHTML=`<div class="empty">Настройки не загрузились: ${esc(e.message||e)}</div><h3>Ссылки</h3>${linksHtml()}`; }
 }
@@ -853,6 +854,7 @@ function linksHtml(){
       row('Топ месяца', base+'board.html?page=top', '<b>&n=5</b> — сколько мест (3–10), <b>&compact=1</b> — компактно.')+
       row('Очередь (бегущая строка)', base+'board.html?page=queue', '<b>&speed=70</b> — скорость, <b>&mode=slide</b> — листать по одному треку.')+
       row('Трек года', base+'year.html', '<b>?bg=none</b> — прозрачный фон, <b>?bg=green</b> — хромакей, <b>?snow=0</b> — без снега и гирлянды.'))+
+    grp('Жюри — имена и личные ссылки', '<div id="jLinks">'+jLinksHtml()+'</div>')+
     grp('Судьи',
       row('Судейская (новая)', base+'judge.html', 'Каждый открывает по своей личной ссылке: сюда добавляется <b>?key=…</b> — ключи в таблице, в меню «НоуНейм Чарт». Гостю — «✉ Пригласить гостя» на вкладке «Стрим».')+
       row('Судейская сразу на «Трек года»', base+'judge.html?year=1', 'То же, к личной ссылке добавить <b>&year=1</b>.'))+
@@ -865,6 +867,24 @@ function linksHtml(){
     grp('Зрителям и артистам', row('Мини-приложение', 'https://opus-omni.github.io/nnc-app/', 'Открывается из бота в Telegram.')+
       row('Страницы артистов', base+'artist.html', 'Список с поиском; страница артиста — <b>artist.html?a=…</b> (кнопка «Поделиться» на ней).'));
 }
+/** Жюри: имя на стриме (колонка в таблице остаётся прежней) и личная ссылка. Ключи приходят только ведущему (?a=adm). */
+function jLinksHtml(){
+  const js=(S.cfg.judges||[]).filter(j=>!/^гост/i.test(j)), L=S.adm&&S.adm.links, lab=S.cfg.labels||{};
+  const base=location.origin+location.pathname.replace(/[^/]*$/,'')+'judge.html?key=';
+  if(!js.length) return '<div class="muted">Загружаю…</div>';
+  return js.map(j=>{ const url=L&&L[j] ? base+L[j] : '';
+    return `<div class="sf"><label>${esc(j)} <span class="muted" style="font-weight:400">— колонка в таблице</span></label>
+      <div class="in"><input data-jname="${esc(j)}" maxlength="24" value="${esc(lab[j]&&lab[j]!==j?lab[j]:'')}" placeholder="Имя на стриме: ${esc(j)}" style="width:200px"><button class="btn sm" data-jren="${esc(j)}">Сохранить</button></div>
+      <div class="in" style="margin-top:6px">${url?`<input class="wide" readonly value="${esc(url)}" style="flex:1;min-width:260px"><button class="btn sm" data-copy="${esc(url)}">Копировать</button>`:`<span class="muted">${NNC.live()?'Личная ссылка загружается…':'В проверочном режиме ссылок нет'}</span>`}</div></div>`; }).join('')
+    + '<div class="h">Имя меняет только подпись — на стриме, в оверлее, в судейской и в «Треке года». Оценки по-прежнему пишутся в колонку судьи. Пустое поле — снова как в таблице. Гость подписывает себя сам, его приглашение — на вкладке «Стрим». По личной ссылке можно оценивать от имени судьи: отправляйте только ему.</div>';
+}
+function jLinksFill(){ const b=$('jLinks'); if(!b || b.contains(document.activeElement)) return; const h=jLinksHtml(); if(b.dataset.h!==h){ b.dataset.h=h; b.innerHTML=h; } }
+document.addEventListener('click', e=>{ const b=e.target.closest('[data-jren]'); if(!b) return;
+  const j=b.dataset.jren, inp=[...document.querySelectorAll('[data-jname]')].find(x=>x.dataset.jname===j);
+  const v=(inp?inp.value:'').replace(/\s+/g,' ').trim().slice(0,24);
+  if(!NNC.live()){ write({ ['pub/cfg/labels/'+j]: v&&v!==j ? v : null }, 'Имя сохранено (песочница)'); return; }
+  act('judgeRename', [j, v], v&&v!==j ? `${j} теперь «${v}»` : `${j} — снова как в таблице`, b);
+});
 document.addEventListener('click', async e=>{ const b=e.target.closest('[data-copy]'); if(!b) return;
   try{ await navigator.clipboard.writeText(b.dataset.copy); toast('Скопировано', true); }catch(err){ toast('Не скопировалось — выделите и скопируйте вручную'); } });
 function monthHtml(){
@@ -970,7 +990,7 @@ document.addEventListener('click', async e=>{
   }
   if(S.db.onConn) S.db.onConn(on=>{ $('net').classList.toggle('on',on); $('net').lastChild.textContent = on?'на связи':'нет связи'; });
   else { $('net').classList.add('on'); $('net').lastChild.textContent = 'локально'; }
-  S.db.on('pub/cfg', v=>{ S.cfg=v||{}; if(me.guest && document.activeElement!==$('gName')) $('gName').value=(S.cfg.labels||{})[me.judge]||''; render(); });
+  S.db.on('pub/cfg', v=>{ S.cfg=v||{}; setTimeout(jLinksFill); if(me.guest && document.activeElement!==$('gName')) $('gName').value=(S.cfg.labels||{})[me.judge]||''; render(); });
   S.db.on('pub/tracks', v=>{ S.tracks=v||{}; render(); });
   S.db.on('pub/live', v=>{ const was=S.live&&S.live.chat; S.live=v||{}; follow(S.live.cur||null);
     if(JSON.stringify(was||null)!==JSON.stringify(S.live.chat||null)) loadAdm();   // сменилась фаза «Трека из чата» — свежие заявки ведущему
