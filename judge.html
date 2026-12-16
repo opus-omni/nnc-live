@@ -429,13 +429,19 @@ setInterval(loadAdm, 30000);
 /* ---------- плеер ---------- */
 const audio = new Audio(); audio.preload='auto';
 let blobUrl=null;
+// загруженные через сервер файлы — по строке трека (3 последних): перерисовка карточки не качает трек заново
+const AUD = { m:{}, order:[] };
+function audPut(row, url){ AUD.m[row]=url; AUD.order=AUD.order.filter(r=>r!==row).concat([row]);
+  while(AUD.order.length>3){ const o=AUD.order.shift(); if(AUD.m[o]!==blobUrl) URL.revokeObjectURL(AUD.m[o]); delete AUD.m[o]; } }
+const AUDQ = {};   // идущие загрузки по строке — второй раз не запрашиваем
 function pnote(text, bad){ const n=$('pNote'); if(n){ n.textContent=text||''; n.className='pnote'+(bad?' bad':''); } }
 function renderPlayer(){
   const k = S.k, m = S.priv && S.priv.media;
-  const key = k ? k + '|' + JSON.stringify(S.priv) : null;   // и «ещё не загрузилось» → «загрузилось», и смена ссылки
+  // ключ — только то, что влияет на плеер: описание/ник, пришедшие позже, плеер не сбрасывают
+  const key = k ? k + '|' + (S.priv===null ? 'wait' : JSON.stringify(m || { link: S.priv.link || '' })) : null;
   if(key===S.playerK) return;
   S.playerK = key;
-  audio.pause(); audio.removeAttribute('src'); audio.load(); if(blobUrl){ URL.revokeObjectURL(blobUrl); blobUrl=null; }
+  audio.pause(); audio.removeAttribute('src'); audio.load(); blobUrl=null;   // сами файлы живут в AUD
   const box=$('playerBox');
   if(!k){ box.innerHTML=''; return; }
   if(!m){ box.innerHTML = S.priv===null ? '' : (S.priv.link ? `<div class="row"><a class="btn primary" href="${esc(safeUrl(S.priv.link))}" target="_blank" rel="noopener">▶ Слушать (откроется вкладка)</a></div>` : '<div class="row muted">Нет ссылки на трек</div>'); return; }
@@ -452,12 +458,17 @@ function renderPlayer(){
     // файл через сервер целиком — тогда работает перемотка (PuzzleBot отдаёт поток без неё)
     if(NNC.live()){
       const row = S.tracks[k] && S.tracks[k].row, want = key;
-      pnote(m.drive && !m.bot ? 'Загружаю файл с Диска…' : 'Догружаю файл для перемотки…');
-      NNC.call('getAudio', row).then(r=>{ const f = r && r.res; if(S.playerK!==want) return;
-        if(!f || f.error){ pnote(f && f.error || '', !(f && f.big)); return; }
-        const bin=atob(f.data), u=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) u[i]=bin.charCodeAt(i);
-        blobUrl=URL.createObjectURL(new Blob([u],{type:f.type}));
-        const t=el.currentTime, playing=!el.paused&&!el.ended; el.src=blobUrl;
+      const swap = url => { blobUrl=url; const t=el.currentTime, playing=!el.paused&&!el.ended; el.src=url;
+        el.addEventListener('loadedmetadata',()=>{ try{ el.currentTime=t; }catch(e){} if(playing) el.play().catch(()=>{}); }, {once:true}); pnote(''); };
+      if(AUD.m[row]){ swap(AUD.m[row]); return; }
+      pnote(m.drive && !m.bot ? 'Трек загружается…' : 'Догружаю файл для перемотки…');
+      (AUDQ[row] = AUDQ[row] || NNC.call('getAudio', row).finally(()=>{ delete AUDQ[row]; })).then(r=>{ const f = r && r.res;
+        if(!f || f.error){ if(S.playerK===want) pnote(f && f.error || '', !(f && f.big)); return; }
+        if(!AUD.m[row]){ const bin=atob(f.data), u=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) u[i]=bin.charCodeAt(i);
+          audPut(row, URL.createObjectURL(new Blob([u],{type:f.type}))); }
+        if(S.playerK!==want) return;
+        const url=AUD.m[row]; blobUrl=url;
+        const t=el.currentTime, playing=!el.paused&&!el.ended; el.src=url;
         el.addEventListener('loadedmetadata',()=>{ try{ el.currentTime=t; }catch(e){} if(playing) el.play().catch(()=>{}); }, {once:true});
         pnote('');
       }).catch(e=>pnote('Файл не догрузился: ' + (e.message||e), true));
