@@ -52,16 +52,69 @@
     };
   }
 
+  /* ---------- запасной вход через Apps Script ----------
+   * Если сеть судьи не пускает к серверам входа Google (auth/network-request-failed), пропуск (ID token) получает
+   * и продлевает Apps Script (a=token2 / a=refresh), а база берёт его из нашей подмены компонента 'auth-internal'.
+   * Включается само после такой ошибки (запоминается в браузере); ?auth=fb — снова обычный вход, ?auth=srv — сразу запасной. */
+  const SRV_FLAG = 'nnc-srvauth', SRV_TOK = 'nnc-srvtok';
+  const srvMode = () => Q.get('auth') === 'srv' || (Q.get('auth') !== 'fb' && localStorage.getItem(SRV_FLAG) === '1');
+  function srvAuth() {
+    let st = null;
+    try { st = JSON.parse(localStorage.getItem(SRV_TOK) || 'null'); } catch (e) { st = null; }
+    const ls = [];
+    const save = () => localStorage.setItem(SRV_TOK, JSON.stringify(st));
+    const put = (j, key) => { st = { key: key || (st && st.key) || '', id: j.idToken, rt: j.refreshToken, exp: Date.now() + (j.expiresIn || 3600) * 1000 }; save(); ls.forEach(l => { try { l(st.id); } catch (e) {} }); };
+    let busy = null;
+    const refresh = () => busy || (busy = api('refresh', { tok: st.rt, post: 1 }).then(j => { put(j); return st.id; }).finally(() => { busy = null; }));
+    const claims = () => {
+      const b = st.id.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+      const bin = atob(b + '==='.slice((b.length + 3) % 4));
+      return JSON.parse(new TextDecoder().decode(Uint8Array.from(bin, ch => ch.charCodeAt(0))));
+    };
+    const impl = {
+      async getToken(force) {
+        if (!st || !st.id) return null;
+        if (force || Date.now() > st.exp - 5 * 60 * 1000) {
+          try { await refresh(); }
+          catch (e) {   // продлить не вышло — входим заново по ключу из личной ссылки
+            console.warn('refresh', e);
+            if (!st.key) return null;
+            try { put(await api('token2', { key: st.key, post: 1 }), st.key); } catch (x) { console.warn('token2', x); return null; }
+          }
+        }
+        return { accessToken: st.id };
+      },
+      addAuthTokenListener(l) { ls.push(l); },
+      removeAuthTokenListener(l) { const i = ls.indexOf(l); if (i >= 0) ls.splice(i, 1); },
+      getUid() { try { return st && st.id ? claims().user_id || null : null; } catch (e) { return null; } },
+    };
+    return {
+      impl,
+      has: key => !!(st && st.id && (!key || st.key === key)),
+      async ensure() { if (Date.now() > st.exp - 5 * 60 * 1000) await refresh(); },
+      async signIn(key) { put(await api('token2', { key, post: 1 }), key); },
+      claims,
+    };
+  }
+
   /* ---------- настоящая база ---------- */
   async function fbDb() {
     const base = 'https://www.gstatic.com/firebasejs/' + FB_VER + '/';
-    const [A, D, U] = await Promise.all([import(base + 'firebase-app.js'), import(base + 'firebase-database.js'), import(base + 'firebase-auth.js')]);
+    const useSrv = srvMode();
+    const [A, D, U] = await Promise.all([import(base + 'firebase-app.js'), import(base + 'firebase-database.js'), useSrv ? null : import(base + 'firebase-auth.js')]);
+    let srv = null;
+    if (useSrv) {
+      srv = srvAuth();
+      // база спрашивает пропуск у компонента 'auth-internal' — без firebase-auth.js его отдаём мы
+      A._registerComponent({ name: 'auth-internal', instanceFactory: () => srv.impl, multipleInstances: false, serviceProps: {},
+                             instantiationMode: 'LAZY', type: 'PRIVATE', onInstanceCreated: null });
+    }
     const app = A.initializeApp(window.NNC_FIREBASE);
-    const db = D.getDatabase(app), auth = U.getAuth(app);
+    const db = D.getDatabase(app), auth = useSrv ? null : U.getAuth(app);
     let skew = 0;
     D.onValue(D.ref(db, '.info/serverTimeOffset'), s => { skew = s.val() || 0; });
     return {
-      kind: 'firebase', D, U, auth, db,
+      kind: 'firebase', D, U, auth, db, srv,
       on(path, cb) { return D.onValue(D.ref(db, ROOT + path), s => cb(s.val()), e => console.warn('read', path, e.message)); },
       // мимо песочницы: ссылки и плеер (priv) всегда настоящие — в test/ они не копируются, test/ читают все
       onReal(path, cb) { return D.onValue(D.ref(db, path), s => cb(s.val()), e => { console.warn('read', path, e.message); cb(null); }); },
@@ -84,6 +137,14 @@
       const judge = Q.get('judge') || 'Саша';
       return { judge, adm: Q.get('adm') === '1' || (!Q.has('adm') && judge === 'Саша'), guest: /^гост/i.test(judge) };
     }
+    const key0 = Q.get('key') || '';
+    if (db.srv) {
+      if (db.srv.has(key0)) { try { await db.srv.ensure(); } catch (e) { if (!key0) throw e; await db.srv.signIn(key0); } }
+      else { if (!key0) throw new Error('Откройте страницу по своей личной ссылке'); await db.srv.signIn(key0); }
+      localStorage.setItem('nnc-key', db.srv.has() ? (key0 || localStorage.getItem('nnc-key') || '') : '');
+      const c = db.srv.claims();
+      return { judge: c.judge, adm: !!c.adm, guest: !!c.guest };
+    }
     const U = db.U, auth = db.auth;
     await new Promise(r => { const off = U.onAuthStateChanged(auth, () => { off(); r(); }); });
     const key = Q.get('key') || '';
@@ -96,7 +157,12 @@
     const r = await fetch(window.NNC_EXEC + '?api=fb&a=token&key=' + encodeURIComponent(key));
     const j = await r.json();
     if (!j || !j.token) throw new Error((j && j.error) || 'Нет доступа');
-    await U.signInWithCustomToken(auth, j.token);
+    try { await U.signInWithCustomToken(auth, j.token); }
+    catch (e) {
+      // сеть не пускает к серверам входа Google — дальше в этом браузере входим через Apps Script
+      if (/network-request-failed/.test(e.code || e.message || '') && Q.get('auth') !== 'fb') { localStorage.setItem(SRV_FLAG, '1'); location.reload(); await new Promise(() => {}); }
+      throw e;
+    }
     localStorage.setItem(tag, key);
     const c = (await auth.currentUser.getIdTokenResult(true)).claims;
     return { judge: c.judge, adm: !!c.adm, guest: !!c.guest };

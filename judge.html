@@ -6,7 +6,7 @@
 <title>НоуНейм Чарт — судейская (живая)</title>
 <link rel="stylesheet" href="assets.css">
 <script src="config.js?v=12"></script>
-<script src="live.js?v=12"></script>
+<script src="live.js?v=14"></script>
 <link rel="stylesheet" href="yearjudge.css?v=13">
 <style>
   :root{
@@ -965,11 +965,22 @@ document.addEventListener('click', async e=>{
     return; }
 });
 
+// не подключилось за 15 с (часто — провайдер режет адреса Google/Firebase): объяснить и дать запасную судейскую с тем же ключом
+function netFail(raw){
+  const k=NNC.myKey(), old=OLD_EXEC+(k?'?key='+encodeURIComponent(k):'');
+  $('err').hidden=false;
+  $('err').innerHTML=`Не удаётся подключиться к базе. Обычно это интернет: провайдер или сеть блокирует сервисы Google (Firebase). Попробуйте VPN или другую сеть и обновите страницу.<br><br>
+    Пока можно оценивать в старой судейской — по той же ссылке, оценки попадут в ту же таблицу:<br><a class="btn primary" href="${esc(old)}" style="text-decoration:none;display:inline-block;margin-top:8px">Открыть старую судейскую</a>${raw?`<div class="muted" style="font-size:12px;margin-top:10px">${esc(raw)}</div>`:''}`;
+}
+setTimeout(()=>{ if(S.me && Object.keys(S.cfg||{}).length) return; if(!NNC.live() || !$('err').hidden) return; netFail(); }, 15000);
 (async function(){
   try{
     S.db = await NNC.open();
     S.me = await NNC.signIn(S.db);
-  }catch(e){ $('err').hidden=false; $('err').textContent = e.message||String(e); return; }
+  }catch(e){ const m=e.message||String(e);
+    // auth/network-request-failed и т. п.: до серверов Google не достучаться — та же подсказка и запасная судейская
+    if(/network|failed to fetch|import|load/i.test(m)) { netFail(m); return; }
+    $('err').hidden=false; $('err').textContent = m; return; }
   const me=S.me;
   $('setViewBtn').hidden = !me.adm; $('views').hidden = !me.adm;
   // «Трек года»: вкладка есть у всех судей, пока год включён (YEAR_ON или YEAR_TEST) — тогда в базе лежит pub/year
