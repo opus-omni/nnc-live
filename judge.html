@@ -88,6 +88,14 @@
   #playerBox iframe{width:100%;border:0;border-radius:10px;margin-top:12px}
   .pnote{font-size:12px;margin-top:6px;color:var(--muted)}
   .pnote.bad{color:var(--warn)}
+  /* светофор плеера: зелёный — файл целиком, жёлтый — грузится, красный — не вышло */
+  .pstat{display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:600;padding:6px 12px;border-radius:99px;margin-top:8px;border:1px solid transparent}
+  .pstat::before{content:'';width:10px;height:10px;border-radius:50%;background:currentColor;flex:none}
+  .pstat.ok{color:#5cdb95;background:rgba(92,219,149,.1);border-color:rgba(92,219,149,.35)}
+  .pstat.wait{color:#ffc53d;background:rgba(255,197,61,.1);border-color:rgba(255,197,61,.35)}
+  .pstat.wait::before{animation:pst 1s ease-in-out infinite}
+  .pstat.bad{color:#ff6b6b;background:rgba(255,107,107,.1);border-color:rgba(255,107,107,.35)}
+  @keyframes pst{50%{opacity:.25}}
   .qa{display:flex;gap:4px;flex:none;align-items:center}
   .qa select{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:5px 4px;font-size:12px;max-width:118px}
   .qa .btn.sm{padding:5px 8px}
@@ -435,10 +443,15 @@ function audPut(row, url){ AUD.m[row]=url; AUD.order=AUD.order.filter(r=>r!==row
   while(AUD.order.length>3){ const o=AUD.order.shift(); if(AUD.m[o]!==blobUrl) URL.revokeObjectURL(AUD.m[o]); delete AUD.m[o]; } }
 const AUDQ = {};   // идущие загрузки по строке — второй раз не запрашиваем
 function pnote(text, bad){ const n=$('pNote'); if(n){ n.textContent=text||''; n.className='pnote'+(bad?' bad':''); } }
+/** Светофор: 'ok' | 'wait' | 'bad' и текст. */
+function pstat(st, text){ const n=$('pStat'); if(n){ n.className='pstat '+st; n.textContent=text; } }
 function renderPlayer(){
   const k = S.k, m = S.priv && S.priv.media;
-  // ключ — только то, что влияет на плеер: описание/ник, пришедшие позже, плеер не сбрасывают
-  const key = k ? k + '|' + (S.priv===null ? 'wait' : JSON.stringify(m || { link: S.priv.link || '' })) : null;
+  // ключ — только сам файл: описание, ник и то, что сервер пересылает данные трека, ставшего текущим, плеер не сбрасывают
+  // id файла, а не вся ссылка: одна и та же ссылка может прийти записанной чуть по-разному (очередь / текущий трек)
+  const ref = m ? (m.bot || m.src || m.open || '') : ((S.priv && S.priv.link) || '');
+  const fileId = (m ? m.kind : 'link') + '|' + ((ref.match(/[?&]f=([^&#]+)/)||[])[1] || (ref.match(/[-\w]{25,}/)||[])[0] || ref.trim());
+  const key = k ? k + '|' + (S.priv===null ? 'wait' : fileId) : null;
   if(key===S.playerK) return;
   S.playerK = key;
   audio.pause(); audio.removeAttribute('src'); audio.load(); blobUrl=null;   // сами файлы живут в AUD
@@ -446,7 +459,7 @@ function renderPlayer(){
   if(!k){ box.innerHTML=''; return; }
   if(!m){ box.innerHTML = S.priv===null ? '' : (S.priv.link ? `<div class="row"><a class="btn primary" href="${esc(safeUrl(S.priv.link))}" target="_blank" rel="noopener">▶ Слушать (откроется вкладка)</a></div>` : '<div class="row muted">Нет ссылки на трек</div>'); return; }
   if(m.kind==='audio'){
-    box.innerHTML = `<audio id="pA" controls></audio><div class="row" style="margin-top:4px"><a class="btn sm" href="${esc(safeUrl(m.src))}" target="_blank" rel="noopener">↓ Скачать</a></div><div class="pnote" id="pNote"></div>`;
+    box.innerHTML = `<audio id="pA" controls></audio><div><span class="pstat wait" id="pStat">Загружается…</span></div><div class="row" style="margin-top:4px"><a class="btn sm" href="${esc(safeUrl(m.src))}" target="_blank" rel="noopener">↓ Скачать</a></div><div class="pnote" id="pNote"></div>`;
     // файл только на Диске (m.drive без m.bot): браузеру Диск не отдаёт — ждём файл через сервер (getAudio ниже)
     const el=$('pA'); if(!(m.drive && !m.bot)) el.src=m.src; const v=parseFloat(localStorage.getItem('nnc-vol')); el.volume=isFinite(v)?v:0.9;
     el.addEventListener('volumechange', ()=>{ if(!fade.on) localStorage.setItem('nnc-vol', el.volume); });
@@ -460,19 +473,20 @@ function renderPlayer(){
       const row = S.tracks[k] && S.tracks[k].row, want = key;
       const swap = url => { blobUrl=url; const t=el.currentTime, playing=!el.paused&&!el.ended; el.src=url;
         el.addEventListener('loadedmetadata',()=>{ try{ el.currentTime=t; }catch(e){} if(playing) el.play().catch(()=>{}); }, {once:true}); pnote(''); };
-      if(AUD.m[row]){ swap(AUD.m[row]); return; }
-      pnote(m.drive && !m.bot ? 'Трек загружается…' : 'Догружаю файл для перемотки…');
+      if(AUD.m[row]){ swap(AUD.m[row]); pstat('ok','Трек загружен — можно включать'); return; }
+      pstat('wait', m.drive && !m.bot ? 'Трек загружается… включится после загрузки' : 'Трек загружается… лучше дождаться зелёного');
       (AUDQ[row] = AUDQ[row] || NNC.call('getAudio', row).finally(()=>{ delete AUDQ[row]; })).then(r=>{ const f = r && r.res;
-        if(!f || f.error){ if(S.playerK===want) pnote(f && f.error || '', !(f && f.big)); return; }
+        if(!f || f.error){ if(S.playerK===want){ const msg = f && f.error || 'сервер не вернул файл';
+          pstat(m.drive && !m.bot ? 'bad' : (f && f.big ? 'ok' : 'bad'), m.drive && !m.bot ? 'Не загрузилось: ' + msg : (f && f.big ? 'Играет потоком, без перемотки: ' + msg : 'Не загрузилось целиком: ' + msg + ' — играет потоком, без перемотки')); } return; }
         if(!AUD.m[row]){ const bin=atob(f.data), u=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) u[i]=bin.charCodeAt(i);
           audPut(row, URL.createObjectURL(new Blob([u],{type:f.type}))); }
         if(S.playerK!==want) return;
         const url=AUD.m[row]; blobUrl=url;
         const t=el.currentTime, playing=!el.paused&&!el.ended; el.src=url;
         el.addEventListener('loadedmetadata',()=>{ try{ el.currentTime=t; }catch(e){} if(playing) el.play().catch(()=>{}); }, {once:true});
-        pnote('');
-      }).catch(e=>pnote('Файл не догрузился: ' + (e.message||e), true));
-    }
+        pstat('ok','Трек загружен — можно включать');
+      }).catch(e=>{ if(S.playerK===want) pstat('bad','Не загрузилось: ' + (e.message||e) + (m.drive && !m.bot ? '' : ' — играет потоком, без перемотки')); });
+    } else pstat('ok','Проверочный режим: трек по прямой ссылке');
   } else if(m.kind==='frame'){
     box.innerHTML = `<iframe src="${esc(safeUrl(m.src))}" height="${m.h||166}" allow="autoplay; encrypted-media" loading="lazy"></iframe><div class="row"><a class="btn sm" href="${esc(safeUrl(m.open))}" target="_blank" rel="noopener">Открыть в источнике ↗</a></div>`;
   } else if(m.kind==='link'){
