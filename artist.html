@@ -20,6 +20,13 @@
   *{box-sizing:border-box}
   html,body{margin:0;color:var(--text);font:15px/1.45 'Russo One',system-ui,sans-serif;font-synthesis:none;-webkit-font-smoothing:antialiased}
   body{background:var(--bg);min-height:100vh}
+  /* список артистов — фон как в мини-приложении: фиолетовые пятна и надпись узором */
+  body.lst{background:radial-gradient(900px 500px at 0% -10%,#3b0f86 0%,transparent 60%),
+                     radial-gradient(700px 420px at 110% 10%,#2a0a63 0%,transparent 55%),var(--bg);background-attachment:fixed}
+  .pattern{display:none}
+  body.lst .pattern{display:block;position:fixed;inset:-20%;z-index:0;pointer-events:none;transform:rotate(-8deg);opacity:.06;
+           font-family:'Mazut SP','Russo One',sans-serif;font-size:40px;line-height:1.25;color:#b98cff;word-spacing:14px;overflow:hidden}
+  body.lst #app{position:relative;z-index:1}
   a{color:inherit}
   button{font:inherit;color:inherit}
   .wrap{max-width:880px;margin:0 auto;padding:0 20px 70px}
@@ -169,6 +176,7 @@
   <a class="logo" href="?" id="home"><div class="disc"></div><div class="w">НоуНейм Чарт</div></a>
   <span id="hdr"></span>
 </div></header>
+<div class="pattern" id="pattern"></div>
 <div id="app"><div class="empty">Загружаю…</div></div>
 <div class="toast" id="toast"></div>
 <script>
@@ -382,6 +390,7 @@ function drawList(list, q){
 
 
 (async function(){
+  if(!SLUG){ document.body.classList.add('lst'); $('pattern').textContent='НОУНЕЙМ ЧАРТ '.repeat(260); }
   if(Q.has('test')) $('hdr').innerHTML='<span class="test">ПРОВЕРКА</span>';
   const db = await NNC.open();
   if(SLUG){
