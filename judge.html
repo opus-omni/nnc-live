@@ -200,6 +200,7 @@
     <div class="row" id="admCur" hidden>
       <button class="btn sm" id="nextBtn2">Следующий трек →</button>
       <button class="btn sm" id="popBtn" title="Поп-трек: одна оценка вместо ТЭМПО, в чарт не идёт">Поп</button>
+      <button class="btn sm" id="kvBtn" title="Кавер: оценки как обычно, но в ТОП-10 месяца трек не попадает">Кавер</button>
       <button class="btn sm" id="hideBtn">Спрятать карточку</button>
       <button class="btn sm" id="coverBtn">Скрыть обложку</button>
       <button class="btn sm" id="stopBtn">Убрать трек со стрима</button>
@@ -281,14 +282,14 @@ function act(fn, args, okMsg, el){
 
 /** Проверочный режим: те же кнопки меняют только песочницу (тип и место в очереди), таблицу — нет. */
 function fake(fn, args, okMsg){
-  if(['setPriority','setPop','clearPriority','moveTrack'].indexOf(fn)<0) return Promise.resolve(toast('В проверочном режиме таблица не меняется'));
+  if(['setPriority','setPop','setCover','clearPriority','moveTrack'].indexOf(fn)<0) return Promise.resolve(toast('В проверочном режиме таблица не меняется'));
   const byRow = r => Object.keys(S.tracks).find(k=>S.tracks[k].row===r);
   const k = byRow(args[0]), t = k && S.tracks[k], m = {};
   if(!t) return Promise.resolve(toast('Трек не найден'));
-  if(fn==='setPriority' || fn==='setPop'){
-    const to = fn==='setPop' ? (args[2] ? 'Поп' : (t.wasType||'Бот ТГ')) : args[2];
+  if(fn==='setPriority' || fn==='setPop' || fn==='setCover'){
+    const to = fn==='setPop' ? (args[2] ? 'Поп' : (t.wasType||'Бот ТГ')) : fn==='setCover' ? (args[2] ? 'Кавер' : (t.wasType||'Бот ТГ')) : args[2];
     m['pub/tracks/'+k+'/type'] = to; m['pub/tracks/'+k+'/pop'] = to==='Поп';
-    if(PRIO.indexOf(t.type)<0 && t.type!=='Поп') m['pub/tracks/'+k+'/wasType'] = t.type||'Бот ТГ';
+    if(PRIO.indexOf(t.type)<0 && t.type!=='Поп' && t.type!=='Кавер') m['pub/tracks/'+k+'/wasType'] = t.type||'Бот ТГ';
   } else if(fn==='clearPriority'){ m['pub/tracks/'+k+'/type'] = t.wasType||'Бот ТГ'; }
   else if(fn==='moveTrack'){
     const Q = queueKeys().filter(x=>x!==k), b = args[2] ? byRow(args[2]) : null;
@@ -565,6 +566,8 @@ function render(){
   $('admNext').hidden = !(me.adm && !t && queueKeys().length);
   $('popBtn').textContent = t && NNC.isPop(t) ? '✓ Поп' : 'Поп';
   $('popBtn').classList.toggle('on', !!(t && NNC.isPop(t)));
+  $('kvBtn').textContent = t && NNC.isCover(t) ? '✓ Кавер' : 'Кавер';
+  $('kvBtn').classList.toggle('on', !!(t && NNC.isCover(t)));
   $('admCur').hidden = !(me.adm && t);
   $('hideBtn').textContent = live.hidden ? 'Показать карточку' : 'Спрятать карточку';
   $('hideBtn').classList.toggle('on', !!live.hidden);
@@ -615,7 +618,7 @@ function render(){
   }
   // проверочный режим: тип текущего трека — посмотреть оформление ДОНАТ / За баллы / опус-коины / Поп / Из чата
   $('typeRow').hidden = !($('demo').hidden===false && t);
-  if(t) $('types').innerHTML = ['Бот ТГ','ДОНАТ','За баллы','За опус-коины','Поп','Из чата'].map(x=>`<button class="btn sm ${t.type===x?'on':''}" data-type="${esc(x)}">${esc(x)}</button>`).join(' ');
+  if(t) $('types').innerHTML = ['Бот ТГ','ДОНАТ','За баллы','За опус-коины','Поп','Кавер','Из чата'].map(x=>`<button class="btn sm ${t.type===x?'on':''}" data-type="${esc(x)}">${esc(x)}</button>`).join(' ');
   // гость
   $('guestCard').hidden = !me.guest;
   $('importBtn').hidden = !me.adm;
@@ -681,6 +684,7 @@ document.addEventListener('click', e=>{
     case 'coverBtn': write({ 'pub/live/coverHidden': !S.live.coverHidden }); break;
     case 'stopBtn': write({ 'pub/live/cur': null }); break;
     case 'nextBtn': case 'nextBtn2': { const Q=queueKeys(); if(!Q.length) return toast('Очередь пуста'); listen(Q[0]); break; }
+    case 'kvBtn': { const t=S.tracks[S.k]; if(t) act('setCover', [t.row, t.title, !NNC.isCover(t)], NNC.isCover(t)?'Снова обычный трек':'Теперь «Кавер» — в ТОП-10 не попадёт', b); break; }
     case 'popBtn': { const t=S.tracks[S.k]; if(t) act('setPop', [t.row, t.title, !NNC.isPop(t)], NNC.isPop(t)?'Снова обычный трек':'Теперь «Поп»', b); break; }
     case 'importBtn': act('importNow', [], 'Очередь обновлена', b); break;
     case 'pLoop': fade.loop=!fade.loop; localStorage.setItem('nnc-loop', fade.loop?'1':'0'); b.classList.toggle('on', fade.loop); toast(fade.loop?'Повтор включён':'Повтор выключен', true); break;

@@ -174,6 +174,7 @@
   const num = v => (typeof v === 'number' && isFinite(v) ? v : null);
   function scoreArr(o, n) { const a = []; for (let i = 0; i < n; i++) { const v = o ? num(o[i]) : null; a.push(v === null ? '' : v); } return a; }
   const isPop = t => !!t && (t.pop || /^\s*поп\s*$/i.test(t.type || ''));
+  const isCover = t => !!t && /^\s*кавер\s*$/i.test(t.type || '');
 
   /** Карточка трека в том виде, в каком её ждёт оверлей (как getOverlay().current в Code.gs). */
   function card(cfg, k, t, sc, done, vw, allTracks) {
@@ -341,8 +342,9 @@
     function build() {
       const all = Object.keys(S.tracks).map(k => Object.assign({ k }, S.tracks[k]));
       const rated = all.filter(t => typeof t.total === 'number' && t.total > 0);
-      const top = rated.slice().sort((a, b) => b.total - a.total).slice(0, 10)
-        .map((t, i) => Object.assign(pick(t, t.k), { place: i + 1, total: Math.round(t.total), so: t.so }));
+      // по «Рангу» из таблицы: каверы в ТОП-10 не попадают
+      const top = rated.slice().sort((a, b) => (a.rank || 1e9) - (b.rank || 1e9) || b.total - a.total).slice(0, 10)
+        .map((t, i) => Object.assign(pick(t, t.k), { place: t.rank || i + 1, total: Math.round(t.total), so: t.so }));
       const queue = all.filter(t => t.q).sort((a, b) => a.q - b.q).map(t => Object.assign(pick(t, t.k), { num: t.q }));
       const ck = S.live.cur, ct = ck && S.tracks[ck];
       const now = new Date();
@@ -388,5 +390,5 @@
     return Object.keys(pub.tracks).length;
   }
 
-  window.NNC = { gsr, Q, ROOT, useMock, open, signIn, card, watchOverlay, seedDemo, seedFromTest, scoreArr, isPop, api, call, sync, tick, cover, live, myKey, liveVote, liveChat, coverRaw, watchBoard };
+  window.NNC = { gsr, Q, ROOT, useMock, open, signIn, card, watchOverlay, seedDemo, seedFromTest, scoreArr, isPop, isCover, api, call, sync, tick, cover, live, myKey, liveVote, liveChat, coverRaw, watchBoard };
 })();
