@@ -117,6 +117,13 @@
   .sf input.wide{width:220px}
   .sf input:focus,.sf textarea:focus{border-color:var(--accent)}
   .sf input.bad{border-color:var(--warn)}
+  .sk-g{padding:16px 0 6px;border-top:1px solid var(--line);margin-top:14px} .sk-g h4{margin:0 0 8px;font-size:15px;font-weight:700}
+  .sk-g .h{font-size:13px;color:var(--muted);margin:4px 0 10px} .sk-g .u{color:var(--muted);font-size:13px}
+  .sk-ev{display:flex;flex-wrap:wrap;gap:10px 22px} .sk-ev label{display:flex;gap:8px;align-items:center;cursor:pointer} .sk-ev input{width:20px;height:20px;accent-color:var(--accent)}
+  .sk-row{display:flex;gap:8px;align-items:center;margin-bottom:8px}
+  .sk-g input:not([type=checkbox]),.sk-g select{font:inherit;color:var(--text);background:rgba(10,3,24,.6);border:1px solid var(--line);border-radius:10px;padding:9px 12px;outline:none;min-width:0}
+  .sk-row input{flex:1 1 200px} .sk-row select{flex:0 1 270px} .sk-g select option{background:#1a0a38;color:var(--text)} .sk-g input:focus,.sk-g select:focus{border-color:var(--accent)}
+  @media(max-width:640px){ .sk-row{flex-wrap:wrap;padding-bottom:10px;border-bottom:1px solid var(--line)} .sk-row input{flex:1 1 100%} .sk-row .u{display:none} .sk-row select{flex:1 1 150px} }
   .sf .u{color:var(--muted);font-size:13px}
   .sf .h{font-size:12px;color:var(--muted);margin-top:6px;line-height:1.45}
   .sf .def{font-size:12px;padding:4px 10px}
@@ -788,10 +795,10 @@ $('addForm').addEventListener('submit', async e=>{
 /* ---------- «⚙ Настройки» и «Новый месяц» (ведущий; те же настройки, что в старой панели) ---------- */
 async function rcall(fn, ...args){ if(!NNC.live()) throw new Error('В проверочном режиме настройки недоступны'); return (await NNC.call(fn, ...args)).res; }
 function setView(v){
-  if(S.view==='set' && v!=='set' && S.setDirty && !confirm('Настройки не сохранены. Уйти без сохранения?')) return;
+  if(S.view==='set' && v!=='set' && (S.setDirty||skDirty()) && !confirm('Настройки не сохранены. Уйти без сохранения?')) return;
   S.view=v; document.body.classList.toggle('view-set', v==='set'); document.body.classList.toggle('view-year', v==='year');
   document.querySelectorAll('#views button').forEach(b=>b.classList.toggle('on', b.dataset.view===v));
-  if(v==='set'){ S.setDirty=false; loadSettings(); }
+  if(v==='set'){ S.setDirty=false; SK.d=null; loadSettings(); }
   if(v==='year') yOpen();
   window.scrollTo({top:0});
 }
@@ -799,7 +806,7 @@ async function loadSettings(){
   const box=$('setCard'); box.innerHTML='<div class="empty">Загружаю настройки…</div>';
   if(!S.adm || !S.adm.links) loadAdm();   // личные ссылки жюри для вкладки «Ссылки»
   try{ renderSettings(await rcall('getSettings')); }
-  catch(e){ box.innerHTML=`<div class="empty">Настройки не загрузились: ${esc(e.message||e)}</div><h3>Ссылки</h3>${linksHtml()}`; }
+  catch(e){ box.innerHTML=`<div class="empty">Настройки не загрузились: ${esc(e.message||e)}</div><h3>Скелет</h3>${skHtml()}<h3 style="margin-top:26px">Ссылки</h3>${linksHtml()}`; }
 }
 function setStr(d, v){ return d.type==='list' ? (v||[]).join(', ') : d.type==='bool' ? (v?'вкл.':'выкл.') : String(v==null?'':v); }
 function setField(d){
@@ -825,7 +832,7 @@ function setChanged(d, e){
 function renderSettings(defs){
   S.setDefs=defs; S.setDirty=false;
   const groups=[]; defs.forEach(d=>{ if(groups.indexOf(d.group)<0) groups.push(d.group); });
-  const tabs=groups.concat(['Новый месяц','Артисты','Опус-коины','Ссылки']);
+  const tabs=groups.concat(['Скелет','Новый месяц','Артисты','Опус-коины','Ссылки']);
   if(tabs.indexOf(S.setTab)<0) S.setTab=tabs[0];
   $('setCard').innerHTML = `<h3>Настройки</h3>
     <div class="muted" style="font-size:13px">Те же настройки, что в старой панели: меняются сразу для всех.</div>
@@ -836,7 +843,8 @@ function renderSettings(defs){
           ${d.unit?`<span class="u">${esc(d.unit)}</span>`:''}
           ${d.changed?`<button class="btn sm def" data-sdef="${d.key}" title="Вернуть значение по умолчанию">↺ по умолчанию${d.type==='text'?'':': '+esc(setStr(d,d.def))}</button>`:''}</div>
         <div class="h">${esc(d.hint||'')}</div>${d.status?`<div class="h" style="color:var(--accent-hi)">${esc(d.status)}</div>`:''}</div>`).join('') + `</div>`).join('') +
-    `<div class="sbar" style="${/^(Новый месяц|Артисты|Опус-коины|Ссылки)$/.test(S.setTab)?'display:none':''}"><button class="btn primary" id="setSave" disabled>Сохранить</button><button class="btn" id="setReset" style="display:none">Отменить изменения</button><span class="muted" id="setMsg" style="font-size:13px"></span></div>` +
+    `<div class="sbar" style="${/^(Скелет|Новый месяц|Артисты|Опус-коины|Ссылки)$/.test(S.setTab)?'display:none':''}"><button class="btn primary" id="setSave" disabled>Сохранить</button><button class="btn" id="setReset" style="display:none">Отменить изменения</button><span class="muted" id="setMsg" style="font-size:13px"></span></div>` +
+    `<div data-sgrp="Скелет" style="${S.setTab==='Скелет'?'':'display:none'}">${skHtml()}</div>` +
     `<div data-sgrp="Новый месяц" style="${S.setTab==='Новый месяц'?'':'display:none'}">${monthHtml()}</div>` +
     `<div data-sgrp="Артисты" style="${S.setTab==='Артисты'?'':'display:none'}">${artHtml()}</div>` +
     `<div data-sgrp="Опус-коины" style="${S.setTab==='Опус-коины'?'':'display:none'}"><div class="coins" id="coinsBox"><div class="muted">Загружаю…</div></div></div>` +
@@ -847,14 +855,70 @@ function setTabShow(g){
   S.setTab=g;
   document.querySelectorAll('[data-stab]').forEach(b=>b.classList.toggle('on', b.dataset.stab===g));
   document.querySelectorAll('[data-sgrp]').forEach(x=>x.style.display = x.dataset.sgrp===g ? '' : 'none');
-  const bar=document.querySelector('.sbar'); if(bar) bar.style.display = /^(Новый месяц|Артисты|Опус-коины|Ссылки)$/.test(g) ? 'none' : '';
+  const bar=$('setSave')&&$('setSave').closest('.sbar'); if(bar) bar.style.display = /^(Скелет|Новый месяц|Артисты|Опус-коины|Ссылки)$/.test(g) ? 'none' : '';
+  if(g==='Скелет') skDraw();
   if(g==='Артисты') artLoad();
   if(g==='Опус-коины') coinsLoad();
 }
 function setTabDirty(){
   document.querySelectorAll('[data-stab]').forEach(b=>b.classList.toggle('dirty',
-    (S.setDefs||[]).some(d=>d.group===b.dataset.stab && setChanged(d, document.getElementById('s_'+d.key)))));
+    (b.dataset.stab==='Скелет' && skDirty()) || (S.setDefs||[]).some(d=>d.group===b.dataset.stab && setChanged(d, document.getElementById('s_'+d.key)))));
 }
+/* ---------- «Скелет»: на что и как реагирует скелет в OBS (pub/live/skel; таблица и Apps Script не участвуют) ---------- */
+// ключи действий — те же, что в nnc-santa-skeleton/obs/chat.js (ACTS)
+const SK_ACT=[['up','Палец вверх'],['down','Палец вниз'],['heart','Ловит сердце'],['hello','Машет рукой'],['hat','Машет шапкой'],['jig','Танцует'],['fuck','Фак в камеру'],['smoke','Перекур'],['fight','Драка с розовым скелетом'],['drum','Бьёт в бубен'],['love','Лучи любви'],['lift','Поднимает пластинку'],['ny','Хлопушка и салют'],['cup','Золотой кубок'],['phones','Слушает в наушниках'],['water','Пьёт водичку'],['poop','Кидает какашку в экран'],['fart','Фиксирует перепержение'],['note','Пишет в блокнот']];
+const SK_EV=[['opinion','Мнения о треке в чате'],['like','Лайки и дизлайки скелету'],['trig','Свои триггеры'],['reward','Награды за баллы канала'],['donate','Донаты'],['follow','Новые фолловеры'],['sub','Подписки'],['raid','Рейды']];
+const SK_W=[['good','Трек нравится','Палец вверх. Уже знает: крутой трек, огонь, качает, кайф, пушка, зашло, разнос…','жиза, имбища, в плейлист'],['bad','Трек не нравится','Палец вниз. Уже знает: трек не очень, скучно, мимо, не зашло, слабо, кринж…','дальше, в мусорку, душно'],['like','Лайк скелету','Ловит сердце. Уже знает: лайк скелету, скелет красавчик, скелету респект…','костян топ, обнял скелета'],['diss','Дизлайк скелету','Фак в камеру. Уже знает: дизлайк скелету, скелет отстой…','убери кости, костян фу']];
+const SK_RW=[['Разбубенить','drum'],['Лучи любви','love'],['Поднять свой трек','lift'],['новым годом','ny'],['Похвалить трек','cup'],['Зацени трек','phones'],['Водичка','water'],['перепержение','fart'],['Засрать трек','poop'],['Выделенное сообщение','note'],['Напиши','note'],['Фак','fuck'],['Перекур','smoke'],['Драка','fight'],['Шапка','hat'],['Танец','jig'],['Лайк скелету','heart']];
+const SK={ d:null, base:'' };
+const skArr=x=>Array.isArray(x)?x.filter(Boolean):x&&typeof x==='object'?Object.values(x):[];
+/** настройки из базы (или заводские) → рабочая копия */
+function skRead(v){ v=v||{}; const w=v.w||{};
+  return { off:skArr(v.off), own:!!v.own, cd:v.cd>=0?+v.cd:20, w:{ good:w.good||'', bad:w.bad||'', like:w.like||'', diss:w.diss||'' },
+    tr:skArr(v.tr).map(x=>({ w:String(x.w||''), a:x.a||'' })), rw:(v.rw?skArr(v.rw).filter(x=>x.n):SK_RW.map(x=>({ n:x[0], a:x[1] }))).map(x=>({ n:String(x.n), a:x.a||'' })) }; }
+function skClean(d){ const t=(s,n)=>String(s||'').replace(/\s+/g,' ').trim().slice(0,n);
+  const rw=d.rw.map(x=>({ n:t(x.n,60), a:x.a })).filter(x=>x.n).slice(0,60);
+  return { off:d.off.slice(), own:!!d.own, cd:Math.max(0,Math.min(600,Math.round(+d.cd)||0)), w:{ good:t(d.w.good,600), bad:t(d.w.bad,600), like:t(d.w.like,600), diss:t(d.w.diss,600) },
+    tr:d.tr.map(x=>({ w:t(x.w,300), a:x.a })).filter(x=>x.w&&x.a).slice(0,60), rw:rw.length?rw:[{ n:'', a:'' }] }; }   // пустой список Firebase не хранит — оставляем пустую строку
+function skDraft(){ const cur=JSON.stringify(skClean(skRead(S.live&&S.live.skel))); if(!SK.d || (SK.base!==cur && !skDirty())){ SK.d=skRead(S.live&&S.live.skel); SK.base=cur; } return SK.d; }
+function skDirty(){ return !!SK.d && JSON.stringify(skClean(SK.d))!==SK.base; }
+const skSel=(a,attr,none)=>`<select ${attr}>${none?`<option value="">— ничего не делает —</option>`:`<option value="" ${a?'hidden':''}>— выбери действие —</option>`}${SK_ACT.map(x=>`<option value="${x[0]}" ${x[0]===a?'selected':''}>${esc(x[1])}</option>`).join('')}</select>`;
+function skHtml(){
+  const d=skDraft(), grp=(t,x)=>`<div class="sk-g"><h4>${t}</h4>${x}</div>`;
+  const row=(kind,i,v,ph,a)=>`<div class="sk-row"><input data-sk="${kind}.${i}.${kind==='tr'?'w':'n'}" value="${esc(v)}" placeholder="${esc(ph)}" autocomplete="off" aria-label="${kind==='tr'?'Слова':'Название награды'}"><span class="u">→</span>${skSel(a,`data-sk="${kind}.${i}.a" aria-label="Действие"`,kind==='rw')}<button class="btn sm" data-sktest="${kind}.${i}" title="Показать это действие на сцене в OBS">Показать</button><button class="btn sm" data-skdel="${kind}.${i}" title="Удалить строку" aria-label="Удалить строку">✕</button></div>`;
+  return `<div class="sgrp" data-skbox><div class="muted" style="font-size:13px">Скелет в OBS подхватывает настройки сразу после «Сохранить». Кнопка «Показать» запускает действие прямо на сцене — на эфире его увидят зрители.</div>`+
+    grp('На что реагирует', `<div class="sk-ev">${SK_EV.map(([k,n])=>`<label><input type="checkbox" data-skev="${k}" ${d.off.includes(k)?'':'checked'}>${n}</label>`).join('')}</div>`)+
+    grp('Триггер-слова: добавь свои', `<div class="h">Через запятую. «ё» и «е», большие и маленькие буквы — без разницы. Звёздочка в конце — любое окончание: «пушеч*». Смайлы тоже можно.</div>`+
+      SK_W.map(([k,n,h,ph])=>`<div class="sf"><label for="sk_${k}">${n}</label><textarea id="sk_${k}" data-sk="w.${k}" rows="2" placeholder="${ph}">${esc(d.w[k])}</textarea><div class="h">${h}</div></div>`).join('')+
+      `<div class="sk-ev"><label><input type="checkbox" data-skown ${d.own?'checked':''}>Реагировать только на мои слова (встроенные фразы выключить)</label></div>`)+
+    grp('Свои триггеры', `<div class="h">Кто-то написал эти слова в чате — скелет делает выбранное. Можно и команду: «!танец».</div>${d.tr.map((x,i)=>row('tr',i,x.w,'!танец, станцуй',x.a)).join('')||'<div class="empty" style="padding:10px 0">Пока ни одного</div>'}
+      <div class="in" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px"><button class="btn" data-skadd="tr">＋ Добавить триггер</button><span class="u">Одинаковый триггер не чаще, чем раз в</span><input data-sk="cd" inputmode="numeric" value="${esc(String(d.cd))}" style="width:70px" aria-label="Пауза в секундах"><span class="u">сек.</span></div>`)+
+    grp('Награды за баллы канала', `<div class="h">Хватит части названия. Если подходят две строки, главнее та, что длиннее: «Разбубенить Игоря» важнее, чем «Разбубенить».</div>${d.rw.map((x,i)=>row('rw',i,x.n,'Название награды',x.a)).join('')}<button class="btn" data-skadd="rw" style="margin-top:6px">＋ Добавить награду</button>`)+
+    `<div class="sbar"><button class="btn primary" data-sksave ${skDirty()?'':'disabled'}>Сохранить</button><button class="btn" data-skundo style="${skDirty()?'':'display:none'}">Отменить изменения</button><button class="btn sm" data-skdef>Вернуть заводские</button><span class="muted" data-skmsg style="font-size:13px">${skDirty()?'Есть несохранённые изменения':''}</span></div></div>`;
+}
+function skDraw(){ const b=document.querySelector('[data-skbox]'); if(b) b.outerHTML=skHtml(); skMark(); }
+function skMark(){ const y=skDirty(), b=document.querySelector('[data-skbox]'); if(!b) return;
+  b.querySelector('[data-sksave]').disabled=!y; b.querySelector('[data-skundo]').style.display=y?'':'none'; b.querySelector('[data-skmsg]').textContent=y?'Есть несохранённые изменения':'';
+  const t=document.querySelector('[data-stab="Скелет"]'); if(t) t.classList.toggle('dirty', y); }
+document.addEventListener('input', e=>{ const x=e.target, p=x.dataset&&x.dataset.sk; if(!p||!SK.d) return;
+  const k=p.split('.'); if(k[0]==='cd') SK.d.cd=x.value.replace(/\D/g,''); else if(k[0]==='w') SK.d.w[k[1]]=x.value; else SK.d[k[0]][+k[1]][k[2]]=x.value; skMark(); });
+document.addEventListener('change', e=>{ const x=e.target; if(!x.dataset||!SK.d) return;
+  if(x.dataset.skev){ SK.d.off=SK.d.off.filter(k=>k!==x.dataset.skev); if(!x.checked) SK.d.off.push(x.dataset.skev); SK.d.off.sort(); skMark(); }
+  if(x.dataset.skown!==undefined){ SK.d.own=x.checked; skMark(); } });
+document.addEventListener('click', async e=>{
+  const b=e.target.closest('button'); if(!b||!SK.d) return; const D=b.dataset;
+  if(D.skadd){ SK.d[D.skadd].push(D.skadd==='tr'?{ w:'', a:'' }:{ n:'', a:'' }); skDraw(); const r=document.querySelectorAll(`[data-sk^="${D.skadd}."][data-sk$="${D.skadd==='tr'?'.w':'.n'}"]`); if(r.length) r[r.length-1].focus(); return; }
+  if(D.skdel){ const [k,i]=D.skdel.split('.'); SK.d[k].splice(+i,1); skDraw(); return; }
+  if(D.sktest){ const [k,i]=D.sktest.split('.'), x=SK.d[k][+i]; if(!x.a){ toast('Сначала выбери действие'); return; }
+    b.disabled=true; setTimeout(()=>{ b.disabled=false; }, 1500);
+    try{ await S.db.update({ 'pub/live/skelTest':{ a:x.a, n:String(k==='rw'?x.n:'').slice(0,60), t:Date.now() } }); toast('Отправлено скелету', true); }catch(err){ toast('Не отправилось: '+(err.message||err)); } return; }
+  if(D.skundo!==undefined){ SK.d=skRead(S.live&&S.live.skel); skDraw(); return; }
+  if(D.skdef!==undefined){ if(!confirm('Вернуть заводские настройки скелета? Свои слова и триггеры уберутся. До «Сохранить» ничего не изменится.')) return; SK.d=skRead(null); skDraw(); return; }
+  if(D.sksave!==undefined){ const bad=SK.d.tr.find(x=>x.w.trim()&&!x.a); if(bad){ toast('Выбери действие для «'+bad.w.trim().slice(0,40)+'»'); return; }
+    const v=skClean(SK.d); b.disabled=true;
+    try{ await S.db.update({ 'pub/live/skel':v }); SK.base=JSON.stringify(v); SK.d=skRead(v); skDraw(); toast('Скелет: сохранено', true); }
+    catch(err){ toast('Не сохранилось: '+(err.message||err)); b.disabled=false; } return; }
+});
 /** Вкладка «Артисты»: страницы artist.html — обновить и скрыть артиста по его просьбе. */
 function artHtml(){
   const base=location.origin+location.pathname.replace(/[^/]*$/,'');
@@ -1045,7 +1109,7 @@ document.addEventListener('input', e=>{
   if($('setMsg')) $('setMsg').textContent=S.setDirty?'Есть несохранённые изменения':'';
   setTabDirty();
 });
-window.addEventListener('beforeunload', e=>{ if(S.setDirty){ e.preventDefault(); e.returnValue=''; } });
+window.addEventListener('beforeunload', e=>{ if(S.setDirty||skDirty()){ e.preventDefault(); e.returnValue=''; } });
 document.addEventListener('click', async e=>{
   const b=e.target.closest('button'); if(!b) return;
   if(b.dataset.view){ if(b.dataset.view!==S.view) setView(b.dataset.view); return; }
