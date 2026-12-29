@@ -285,20 +285,50 @@ function yConfirm(b, text){
   return Promise.resolve(false);
 }
 /* ---- подготовка треков заранее (ведущий): название, обложка, mp3. Свой блок — не перерисовывается вместе с панелью ---- */
-const YE={ open:false, list:null, q:'', ed:{}, busy:{}, cv:{}, aud:{}, dlErr:{}, dl:false };
+const YE={ open:false, list:null, q:'', ed:{}, busy:{}, cv:{}, cvq:{}, sav:{}, savErr:{}, aud:{}, dlErr:{}, dl:false };
 function yEdInit(st){
   const box=document.getElementById('yEdBox'); if(!box) return;
   if(!st.me.admin){ box.innerHTML=''; return; }
   if(box.dataset.on) return; box.dataset.on='1';
   box.innerHTML=`<div class="card"><div class="y-head"><h2 style="margin:0">🎛 Подготовка треков</h2><button class="btn" data-yeda="toggle">Открыть</button></div>
-    <div class="y-note">Заранее, до стрима: как показывать исполнителя и название, своя обложка (на сцене она главнее найденной) и mp3 для плеера ведущего. В списке — только участники, остальные треки года ищи через поиск.</div>
+    <div class="y-note">Заранее, до стрима: как показывать исполнителя и название, своя обложка (на сцене она главнее найденной) и mp3 для плеера ведущего. Найденные обложки сами сохраняются на Диск. В списке — только участники, остальные треки года ищи через поиск.</div>
     <div class="y-btns" style="margin-top:8px"><button class="btn primary" data-yeda="dlall">⤓ Скачать треки участников на Диск</button></div>
     <div class="y-note" id="yEdDl">Сцена играет трек из файла на Диске. Скачай заранее — тогда на стриме не будет тишины; что не скачается, отметится ⚠, таким загрузи mp3 вручную.</div>
     <div id="yEdIn" style="display:none"><input class="y-in" id="yEQ" placeholder="Поиск по всем трекам года — от двух букв" autocomplete="off"><div id="yEList"></div></div></div>`;
 }
 function yEdSum(){
   const all=(YE.list||[]).filter(t=>t.part), no=all.filter(t=>!t.audio).length;
-  return `Участники: ${all.length}. `+(no?`Без mp3: ${no} — они сверху.`:'У всех есть mp3 на Диске.')+' Другие треки года — через поиск.';
+  return `Участники: ${all.length}. `+(no?`Без mp3: ${no} — они сверху.`:'У всех есть mp3 на Диске.')+yEdCvSum(all)+' Другие треки года — через поиск.';
+}
+// обложка: своя (t.cover) или найденная автоматически (YE.cv: undefined — ещё не проверяли, '' — нет, иначе картинка)
+function yEdHasCv(t){ return !!(t.cover||YE.cv[t.id]); }
+function yEdCvTip(t){ return t.cover?'Обложка на Диске':YE.cv[t.id]?(YE.savErr[t.id]?'Обложка найдена, но на Диск не сохранилась: '+esc(YE.savErr[t.id]):'Обложка найдена автоматически'):YE.cv[t.id]===''?'Обложки нет':'Ищу обложку…'; }
+function yEdCvSum(all){
+  const wait=all.filter(t=>!t.cover&&YE.cv[t.id]===undefined).length, no=all.filter(t=>!yEdHasCv(t)).length;
+  const sav=all.filter(t=>YE.sav[t.id]).length, bad=all.filter(t=>!t.cover&&YE.savErr[t.id]).length;
+  if(wait||sav) return ` Обложки: ищу и сохраняю на Диск, осталось ${wait+sav}…`;
+  return (no?` Без обложки: ${no}.`:' Обложки есть у всех.')+(bad?` Не сохранились на Диск: ${bad}.`:'');
+}
+/** Найденную автоматически обложку — на Диск (как загруженную вручную), чтобы сцена не зависела от поиска. Свою обложку ведущего не трогаем. */
+async function yEdCoverSave(id){
+  const cur=()=>(YE.list||[]).find(x=>x.id===id), src=YE.cv[id];
+  if(!src||!cur()||cur().cover||YE.busy[id]||YE.sav[id]) return;
+  YE.sav[id]=(async()=>{
+    try{
+      const b=await (await fetch(src)).blob(), b64=await yEdRead(b);
+      if(cur().cover||YE.busy[id]) return;   // пока качали, ведущий начал загружать свою
+      const r=await call('yearEditFile', P.key, id, 'cover', { b64, mime:b.type, name:'auto.'+(/png/.test(b.type)?'png':/webp/.test(b.type)?'webp':'jpg') });
+      yEdMerge(r); delete YE.savErr[id];
+    }catch(e){ YE.savErr[id]=e.message||String(e); }
+  })();
+  await YE.sav[id]; delete YE.sav[id]; yEdMark(id);
+}
+/** Обложки участников (по три сразу): найти, отметить зелёным и сохранить на Диск. */
+function yEdCovers(){
+  const L=(YE.list||[]).filter(t=>t.part&&!t.cover&&YE.cv[t.id]===undefined&&!YE.cvq[t.id]).map(t=>t.id);
+  L.forEach(id=>{ YE.cvq[id]=1; });
+  const step=async()=>{ while(L.length){ const id=L.shift(); await yEdCover(id); await yEdCoverSave(id); delete YE.cvq[id]; } };
+  for(let i=0;i<3;i++) step();
 }
 function yEdRows(){
   if(!YE.list) return '<div class="y-note">Загружаю треки года…</div>';
@@ -313,7 +343,7 @@ function yEdRow(t){
   const open=YE.ed[t.id], busy=YE.busy[t.id]||'';
   return `<div data-yedw="${esc(t.id)}"><div class="y-row y-ed"><div class="n">${esc(t.month||'')}<br>${t.place?t.place+' место':''}</div>
     <div class="t"><b>${esc(t.title)}</b><span>${esc(t.artist)}${t.named?` <span style="opacity:.6">(в архиве: ${esc(t.oa)} — ${esc(t.ot)})</span>`:''}</span></div>
-    <div class="bd"><span class="${t.cover?'on':''}" title="Своя обложка">🖼</span><span class="${t.audio?'on':''}" title="${t.audio?'Файл на Диске — играет на сцене':'Файла нет'}">🎵</span>${YE.dlErr[t.id]?`<span class="on" style="color:var(--warn)" title="${esc(YE.dlErr[t.id])}">⚠</span>`:''}</div>
+    <div class="bd"><span data-yedci class="${yEdHasCv(t)?'on':''}" title="${yEdCvTip(t)}">🖼</span><span class="${t.audio?'on':''}" title="${t.audio?'Файл на Диске — играет на сцене':'Файла нет'}"><b>♫</b></span>${YE.dlErr[t.id]&&!t.audio?`<span class="warn" title="${esc(YE.dlErr[t.id])}">⚠</span>`:''}</div>
     <button class="btn ${open?'primary':'ghost'}" data-yeda="edit" data-id="${esc(t.id)}">${open?'Свернуть':'Править'}</button></div>
     ${open?`<div class="y-edf">
       <h4>Как показывать на стриме</h4>
@@ -322,8 +352,8 @@ function yEdRow(t){
       <h4>Обложка</h4>
       <div class="media"><div class="cvp" data-yedcv="${esc(t.id)}" style="${YE.cv[t.id]?`background-image:url('${YE.cv[t.id]}')`:''}">${YE.cv[t.id]?'':(YE.cv[t.id]===''?'нет обложки':'…')}</div>
         <div class="y-btns" style="margin-top:0"><label class="btn">${t.cover?'Заменить':'Загрузить'} обложку<input type="file" accept="image/jpeg,image/png,image/webp" data-yedfile="cover" data-id="${esc(t.id)}"></label>
-        ${t.cover?`<button class="btn ghost" data-yeda="clr" data-x="cover" data-id="${esc(t.id)}">Убрать свою</button>`:''}</div></div>
-      <div class="y-note">${t.cover?'Стоит своя обложка.':'Сейчас — найденная автоматически (если есть).'} JPG, PNG или WEBP до 5 МБ.</div>
+        ${t.cover?`<button class="btn ghost" data-yeda="clr" data-x="cover" data-id="${esc(t.id)}">Убрать обложку</button>`:''}</div></div>
+      <div class="y-note">${t.cover?'Обложка сохранена на Диске.':'Сейчас — найденная автоматически (если есть).'} JPG, PNG или WEBP до 5 МБ.</div>
       <h4>Трек (mp3)</h4>
       <div class="y-btns" style="margin-top:0"><label class="btn">${t.audio?'Заменить':'Загрузить'} mp3<input type="file" accept=".mp3,.m4a,.wav,.flac,.ogg,audio/mpeg,audio/mp4,audio/wav,audio/ogg,audio/flac" data-yedfile="audio" data-id="${esc(t.id)}"></label>
         ${t.audio?'':`<button class="btn" data-yeda="dl" data-id="${esc(t.id)}">⤓ Скачать по ссылке</button>`}
@@ -331,7 +361,7 @@ function yEdRow(t){
         ${t.audio?`<button class="btn ghost" data-yeda="clr" data-x="audio" data-id="${esc(t.id)}">Убрать свой</button>`:''}</div>
       ${YE.aud[t.id]&&YE.aud[t.id].url?`<audio class="y-aud" controls src="${YE.aud[t.id].url}"></audio>`:YE.aud[t.id]&&YE.aud[t.id].err?`<div class="y-note" style="color:var(--warn)">${esc(YE.aud[t.id].err)}</div>`:YE.aud[t.id]&&YE.aud[t.id].loading?'<div class="y-note">Загружаю для проверки…</div>':''}
       <div class="y-note">${t.audio?'Файл на Диске — на сцене играет он.':'Файла нет — сцена попробует взять трек по ссылке из заявки, но это может не сработать. Надёжнее «⤓ Скачать по ссылке» или загрузить mp3.'} До 25 МБ.</div>
-      ${YE.dlErr[t.id]?`<div class="y-note" style="color:var(--warn)">Не скачалось: ${esc(YE.dlErr[t.id])}</div>`:''}
+      ${YE.dlErr[t.id]&&!t.audio?`<div class="y-note" style="color:var(--warn)">Не скачалось: ${esc(YE.dlErr[t.id])}</div>`:''}
       ${busy?`<div class="y-note" style="color:#ffd27a">${esc(busy)}</div>`:''}
     </div>`:''}</div>`;
 }
@@ -343,9 +373,26 @@ function yEdRedraw(id){
 }
 function yEdMerge(r){ const L=YE.list||[], i=L.findIndex(x=>x.id===r.id); if(i>=0){ r.part=L[i].part; L[i]=r; } else L.push(r); }
 async function yEdCover(id){
-  try{ const c=await call('getYearCover', id); if(c&&c.pending){ setTimeout(()=>yEdCover(id), 4000); return; } YE.cv[id]=c&&c.src||''; }
-  catch(e){ YE.cv[id]=''; }
-  if(YE.ed[id]) yEdRedraw(id);
+  let src='';
+  try{
+    let c=null;
+    for(let i=0;i<8;i++){ c=await call('getYearCover', id); if(!(c&&c.pending)) break; await new Promise(ok=>setTimeout(ok, 4000)); }
+    src=c&&c.src||'';
+    // ссылка может быть битой — «есть обложка» только если картинка открылась
+    if(src && !await new Promise(ok=>{ const im=new Image(); im.onload=()=>ok(true); im.onerror=()=>ok(false); setTimeout(()=>ok(false), 15000); im.src=src; })) src='';
+  }catch(e){ src=''; }
+  YE.cv[id]=src;
+  yEdMark(id);
+}
+function yEdMark(id){
+  const src=YE.cv[id];
+  // правим значок и превью на месте: перерисовка строки стёрла бы то, что уже введено в открытой форме
+  const w=document.querySelector(`[data-yedw="${CSS.escape(id)}"]`), t=(YE.list||[]).find(x=>x.id===id);
+  if(w && t){
+    const ic=w.querySelector('[data-yedci]'); if(ic){ ic.className=yEdHasCv(t)?'on':''; ic.title=yEdCvTip(t); }
+    const pv=w.querySelector('[data-yedcv]'); if(pv){ pv.style.backgroundImage=src?`url('${src}')`:''; pv.textContent=src?'':'нет обложки'; }
+  }
+  const s=document.getElementById('yEdSum'); if(s) s.textContent=yEdSum();
 }
 /** Скачать трек по ссылке на Диск. true — получилось. */
 async function yEdFetch(id, quiet){
@@ -364,9 +411,10 @@ document.addEventListener('change', async ev=>{
   YE.busy[id]=(kind==='cover'?'Загружаю обложку…':'Загружаю mp3… (большой файл — до минуты)'); yEdRedraw(id);
   try{
     const b64=await yEdRead(f);
+    if(YE.sav[id]) await YE.sav[id];   // дождаться автосохранения, чтобы оно не легло поверх своей обложки
     const r=await call('yearEditFile', P.key, id, kind, { b64, mime:f.type, name:f.name });
     yEdMerge(r); toast(kind==='cover'?'Обложка сохранена':'mp3 сохранён', true);
-    if(kind==='cover'){ delete YE.cv[id]; yEdCover(id); } else { delete YE.aud[id]; delete Y.aud[id]; }
+    if(kind==='cover'){ delete YE.cv[id]; yEdCover(id); } else { delete YE.aud[id]; delete Y.aud[id]; delete YE.dlErr[id]; }
   }catch(e){ toast(e.message||String(e)); }
   delete YE.busy[id]; yEdRedraw(id);
 });
@@ -392,6 +440,7 @@ document.addEventListener('click', async ev=>{
     YE.open=!YE.open; b.textContent=YE.open?'Свернуть':'Открыть';
     document.getElementById('yEdIn').style.display=YE.open?'block':'none';
     if(YE.open && !YE.list){ yEdDraw(); try{ YE.list=await call('yearEditList', P.key); }catch(e){ toast(e.message||String(e)); } yEdDraw(); }
+    if(YE.open) yEdCovers();
     return;
   }
   if(a==='edit'){ YE.ed[id]=!YE.ed[id]; yEdRedraw(id); if(YE.ed[id] && YE.cv[id]===undefined) yEdCover(id); return; }
