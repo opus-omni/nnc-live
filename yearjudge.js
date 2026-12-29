@@ -65,7 +65,7 @@ function yPrep(st){
         return `<div class="y-note">Кандидатов: <b>${F.length}</b> (2 место — ${c2}, 3 место — ${c3})${pick.length?' · выбранные судьями треки сюда не входят':''}</div>`+
           F.map(t=>`<div class="y-row${top&&t.n===top?' mine':''}" style="${t.n?'':'opacity:.55'}"><div class="n">${esc(t.month)}<br>${t.place} место</div><div class="t"><b>${esc(t.title)}</b><span>${esc(t.artist)}</span></div><div class="r">${t.n} гол.</div></div>`).join(''); })()}
       <div class="y-btns"><button class="btn primary" data-yact="fix">Зафиксировать участников</button>
-        ${st.test?'<button class="btn" data-yact="testFill">🎲 Выбрать за судей и зрителей</button><button class="btn ghost" data-yact="reset">Сбросить тест</button>':''}</div>
+        ${st.test?'<button class="btn primary" data-yact="testReal">Взять настоящих участников</button><button class="btn" data-yact="testFill">🎲 Выбрать за судей и зрителей</button><button class="btn ghost" data-yact="reset">Сбросить тест</button>':''}</div>
       <div class="y-note">После фиксации в сетке 16 треков: победители месяцев, выбор судей и трек зрителей с наибольшим числом голосов. Отменить можно кнопкой «↶».</div></div>`;
   }
   return h;
