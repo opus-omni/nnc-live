@@ -1074,9 +1074,10 @@ document.addEventListener('click', async e=>{
 });
 document.addEventListener('input', e=>{ if(e.target.id==='cnFind'){ S.coinsF=e.target.value; const p=e.target.selectionStart; coinsDraw(); const x=$('cnFind'); x.focus(); x.setSelectionRange(p,p); } });
 function monthHtml(){
-  const d=new Date(); d.setDate(1); d.setMonth(d.getMonth()-1);
+  // конец месяца — закрываем текущий, начало — прошлый
+  const d=new Date(), end=d.getDate()>=15; d.setDate(1); if(!end) d.setMonth(d.getMonth()-1);
   const def=String(d.getMonth()+1).padStart(2,'0')+'.'+String(d.getFullYear()).slice(2);
-  return `<div class="sgrp"><div class="sf"><label for="monthName">Название архива прошлого месяца</label>
+  return `<div class="sgrp"><div class="sf"><label for="monthName">Какой месяц закончился (ММ.ГГ)</label>
       <div class="in"><input id="monthName" value="${def}" maxlength="5" style="width:110px" autocomplete="off"><span class="u">→ листы «<b id="mn1">${def}</b>» и «<b id="mn2">${def}о</b>»</span>
         <button class="btn" id="monthPreview">Начать новый месяц…</button></div>
       <div class="h">«Актуальный» уходит в архив (со всеми оценками и формулами), «Актуальный Общая» — в «…о». В новом месяце остаются очередь и играющий трек; номера, счётчик стрима и голоса из бота начинаются заново. Перед переносом покажу, что именно произойдёт.</div></div></div>`;
