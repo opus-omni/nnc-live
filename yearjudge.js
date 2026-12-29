@@ -291,18 +291,22 @@ function yEdInit(st){
   if(!st.me.admin){ box.innerHTML=''; return; }
   if(box.dataset.on) return; box.dataset.on='1';
   box.innerHTML=`<div class="card"><div class="y-head"><h2 style="margin:0">🎛 Подготовка треков</h2><button class="btn" data-yeda="toggle">Открыть</button></div>
-    <div class="y-note">Заранее, до стрима: как показывать исполнителя и название, своя обложка (на сцене она главнее найденной) и mp3 для плеера ведущего. Работает для любого трека года, в тесте и по-настоящему одинаково.</div>
+    <div class="y-note">Заранее, до стрима: как показывать исполнителя и название, своя обложка (на сцене она главнее найденной) и mp3 для плеера ведущего. В списке — только участники, остальные треки года ищи через поиск.</div>
     <div class="y-btns" style="margin-top:8px"><button class="btn primary" data-yeda="dlall">⤓ Скачать треки участников на Диск</button></div>
     <div class="y-note" id="yEdDl">Сцена играет трек из файла на Диске. Скачай заранее — тогда на стриме не будет тишины; что не скачается, отметится ⚠, таким загрузи mp3 вручную.</div>
     <div id="yEdIn" style="display:none"><input class="y-in" id="yEQ" placeholder="Поиск по всем трекам года — от двух букв" autocomplete="off"><div id="yEList"></div></div></div>`;
+}
+function yEdSum(){
+  const all=(YE.list||[]).filter(t=>t.part), no=all.filter(t=>!t.audio).length;
+  return `Участники: ${all.length}. `+(no?`Без mp3: ${no} — они сверху.`:'У всех есть mp3 на Диске.')+' Другие треки года — через поиск.';
 }
 function yEdRows(){
   if(!YE.list) return '<div class="y-note">Загружаю треки года…</div>';
   const q=YE.q.trim().toLowerCase().replace(/ё/g,'е');
   let L;
   if(q.length>=2) L=YE.list.filter(t=>(t.artist+' '+t.title+' '+t.oa+' '+t.ot).toLowerCase().replace(/ё/g,'е').indexOf(q)>=0).slice(0,40);
-  else L=YE.list.filter(t=>t.part||t.cover||t.audio||t.named);
-  const head=q.length>=2?'':'<div class="y-note">Победители месяцев, выбор судей, участники сетки и уже подготовленные. Остальные — через поиск.</div>';
+  else L=YE.list.filter(t=>t.part).sort((a,b)=>(a.audio?1:0)-(b.audio?1:0));   // только участники, без mp3 — первыми
+  const head=q.length>=2?'':`<div class="y-note" id="yEdSum">${yEdSum()}</div>`;
   return head+(L.map(yEdRow).join('')||'<div class="y-note">Ничего не нашлось.</div>');
 }
 function yEdRow(t){
@@ -335,6 +339,7 @@ function yEdDraw(){ const l=document.getElementById('yEList'); if(l) l.innerHTML
 function yEdRedraw(id){
   const w=document.querySelector(`[data-yedw="${CSS.escape(id)}"]`), t=(YE.list||[]).find(x=>x.id===id);
   if(w && t) w.outerHTML=yEdRow(t); else yEdDraw();
+  const s=document.getElementById('yEdSum'); if(s) s.textContent=yEdSum();
 }
 function yEdMerge(r){ const L=YE.list||[], i=L.findIndex(x=>x.id===r.id); if(i>=0){ r.part=L[i].part; L[i]=r; } else L.push(r); }
 async function yEdCover(id){
