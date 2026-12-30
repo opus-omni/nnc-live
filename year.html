@@ -5,7 +5,7 @@
 <meta charset="utf-8">
 <link rel="stylesheet" href="assets.css">
 <script src="config.js?v=11"></script>
-<script src="live.js?v=15"></script>
+<script src="live.js?v=16"></script>
 <script>window.google={script:{get run(){ return NNC.gsr(); }}};</script>
 <style>
   :root{ --gold:#ffbf47; --gold-hi:#ffe7a3; --vio:#a970ff; --vio-hi:#d4bcff; --ink:#0b0416; --text:#ffffff; --muted:#cbbcec; }
@@ -696,7 +696,7 @@ function sndSync(a){
       if(SND.url[k]) URL.revokeObjectURL(SND.url[k]);
       SND.url[k]=URL.createObjectURL(new Blob([u],{type:r.type}));
       if(k==='bg') bgSrc();
-    }).withFailureHandler(()=>{ if(SND.ver[k]===id) delete SND.ver[k]; }).getYearSound(k); });
+    }).withFailureHandler(()=>{ setTimeout(()=>{ if(SND.ver[k]===id) delete SND.ver[k]; }, 20000); }).getYearSound(k); });
   Object.keys(SND.ver).forEach(k=>{ if(!F[k]){ delete SND.ver[k]; if(SND.url[k]){ URL.revokeObjectURL(SND.url[k]); delete SND.url[k]; } if(k==='bg') bgSrc(); } });
 }
 /** Громкость звука 0..1: своя у слота, иначе общая «фон» (для музыки) или «эффекты». */

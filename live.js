@@ -255,12 +255,33 @@
 
   /* ---------- Apps Script (отдельное развертывание): перенос в таблицу, действия очереди, обложки, звук ---------- */
   const live = () => !useMock && !ROOT;   // настоящая работа с таблицей; в ?mock и ?test таблицу не трогаем
+  /* Браузер OBS блокирует fetch к Google (CORS: «Response to preflight request…»), а подключение скрипта — нет:
+     внутри OBS просим ответ скриптом (?cb=…). ?jsonp — так же в обычном браузере, для проверки. */
+  const viaScript = !!window.obsstudio || Q.has('jsonp');
+  let cbN = 0;
+  function jsonp(q) {
+    return new Promise((ok, fail) => {
+      const cb = 'nncCb_' + Date.now().toString(36) + '_' + (++cbN), s = document.createElement('script');
+      const end = (f, v) => { clearTimeout(t); delete window[cb]; s.remove(); f(v); };
+      const t = setTimeout(() => { end(fail, new Error('Сервер не ответил')); window[cb] = () => { delete window[cb]; }; }, 90000);
+      window[cb] = j => end(ok, j);
+      s.onerror = () => end(fail, new Error('Сервер не ответил'));
+      s.onload = () => { if (window[cb]) end(fail, new Error('Сервер ответил ошибкой')); };
+      s.src = window.NNC_EXEC + '?' + q + '&cb=' + cb;
+      document.head.appendChild(s);
+    });
+  }
   async function api(a, params) {
     const o = Object.assign({ api: 'fb', a }, params || {});
     const q = new URLSearchParams(o).toString();
     // длинное (файлы, токен) — в теле POST: в адрес не влезает, и секретам в адресе не место.
     // тело — как форма: браузер не делает предварительный запрос, Apps Script кладёт поля в e.parameter
     const big = q.length > 1800 || o.post;
+    if (viaScript && !big && /^(call|cover|tick|ping)$/.test(a)) {
+      const j = await jsonp(q);
+      if (j && j.error) throw new Error(j.error);
+      return j;
+    }
     const r = big ? await fetch(window.NNC_EXEC, { method: 'POST', body: new URLSearchParams(o) })
                   : await fetch(window.NNC_EXEC + '?' + q);
     const j = await r.json();
