@@ -994,12 +994,26 @@ const OLD_EXEC='https://script.google.com/macros/s/AKfycbzvVi-oBOrVU_68cfLI4fOK2
 function linksHtml(){
   const base=location.origin+location.pathname.replace(/[^/]*$/,'');
   const row=(name,url,hint)=>`<div class="sf"><label>${esc(name)}</label><div class="in"><input class="wide" readonly value="${esc(url)}" style="flex:1;min-width:260px"><button class="btn sm" data-copy="${esc(url)}">Копировать</button><a class="btn sm" href="${esc(url)}" target="_blank" rel="noopener" style="text-decoration:none">Открыть</a></div>${hint?`<div class="h">${hint}</div>`:''}</div>`;
+  // файлы на компьютере ведущего: из браузера такую ссылку не открыть — только копировать в OBS
+  const SK='C:/Users/user/Downloads/nnc-santa-skeleton/';
+  const loc=(name,file,hint,path)=>{ const v=path?(SK+file).replace(/\//g,'\\'):'file:///'+SK+file;
+    return `<div class="sf"><label>${esc(name)}</label><div class="in"><input class="wide" readonly value="${esc(v)}" style="flex:1;min-width:260px"><button class="btn sm" data-copy="${esc(v)}">Копировать</button></div>${hint?`<div class="h">${hint}</div>`:''}</div>`; };
   const grp=(t,x)=>`<div class="sgrp"><div class="muted" style="font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;margin-top:10px">${t}</div>${x}</div>`;
   return grp('OBS — новая версия',
       row('Карточка трека', base+'overlay.html', 'Фон прозрачный. Для проверки в браузере — <b>?bg=dark</b>, хромакей — <b>?bg=green</b>.')+
       row('Топ месяца', base+'board.html?page=top', '<b>&n=5</b> — сколько мест (3–10), <b>&compact=1</b> — компактно.')+
       row('Очередь (бегущая строка)', base+'board.html?page=queue', '<b>&speed=70</b> — скорость, <b>&mode=slide</b> — листать по одному треку.')+
       row('Трек года', base+'year.html', '<b>?bg=none</b> — прозрачный фон, <b>?bg=green</b> — хромакей, <b>?snow=0</b> — без снега и гирлянды.'))+
+    grp('Скелет — живой, источник «Браузер» 1920×1080',
+      '<div class="h">Работает только на компьютере ведущего: файлы лежат на нём, иначе скелет не увидит чат и донаты. Скопируй и вставь в OBS в поле «URL-адрес», галочку «Локальный файл» не ставь.</div>'+
+      loc('Скелет с фоном', 'Скелет для OBS.html', 'Танцует под трек, показывает оценки, реагирует на чат, донаты и баллы. В конце адреса можно добавить <b>?every=60</b> — раз во сколько секунд случайная сценка.')+
+      loc('Скелет без фона', 'Скелет для OBS (без фона).html', 'То же с прозрачным фоном — поверх сцены.')+
+      loc('Проверка с кнопками', 'Скелет — проверка с кнопками.html', 'Посмотреть все сценки: вставь адрес в новую вкладку браузера.'))+
+    grp('Скелет — готовый ролик (просто танцует, ни на что не реагирует)',
+      loc('Видео 1920×1080', 'Скелет НоуНейм Чарт 1920x1080.mp4', 'OBS: «Источник медиа», локальный файл, включить «Повтор».', 1)+
+      loc('GIF 1920×1080', 'Скелет НоуНейм Чарт 1920x1080.gif', 'OBS: источник «Изображение».', 1)+
+      loc('Видео квадратное 960×960', 'Скелет НоуНейм Чарт.mp4', '', 1)+
+      loc('GIF квадратный 720×720', 'Скелет НоуНейм Чарт.gif', '', 1))+
     grp('Жюри — имена и личные ссылки', '<div id="jLinks">'+jLinksHtml()+'</div>')+
     grp('Судьи',
       row('Судейская (новая)', base+'judge.html', 'Каждый открывает по своей личной ссылке: сюда добавляется <b>?key=…</b> — ключи в таблице, в меню «НоуНейм Чарт». Гостю — «✉ Пригласить гостя» на вкладке «Стрим».')+
