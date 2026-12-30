@@ -197,6 +197,9 @@
   .grid16 .g.has-cv .gcv{opacity:1}
   .grid16 .g>span:not(.gcv){position:relative;z-index:1}
   .grid16 .g.has-cv>span:not(.gcv){text-shadow:0 2px 6px rgba(0,0,0,.95),0 0 14px rgba(0,0,0,.7)}
+  /* выбор зрителей — золотая рамка */
+  .grid16 .g.fan{border:3px solid #ffbf47;box-shadow:0 0 0 1px rgba(255,231,163,.55),0 0 26px rgba(255,191,71,.55),inset 0 0 22px rgba(255,191,71,.18)}
+  .grid16 .g.fan .lb{color:#ffe7a3}
   .g.q{align-items:center;justify-content:center;font-family:'Mazut SP','Russo One',sans-serif;font-size:60px;color:rgba(198,162,255,.3);border-style:dashed}
   .soon{position:absolute;left:0;right:0;top:250px;text-align:center;font-size:34px;color:var(--muted)}
 
@@ -487,14 +490,23 @@ function render(){
   trkTick(st);
   vbTick(st);
 }
+/** Порядок 16 участников: выбор зрителей, выборы жюри (в порядке судей), дальше победители с января по декабрь. */
+const Y_MON=['январь','февраль','март','апрель','май','июнь','июль','август','сентябрь','октябрь','ноябрь','декабрь'];
+function preOrder(st){
+  const jury=st.jury||[], rank=t=>{ const s=String(t.src||'');
+    if(s==='fan') return 0;
+    if(s.slice(0,2)==='j:'){ const j=jury.indexOf(s.slice(2)); return 1+(j<0?90:j); }
+    const m=Y_MON.indexOf(String(t.month||'').trim().toLowerCase()); return 100+(m<0?90:m); };
+  return Object.keys(st.tracks||{}).sort((a,b)=>rank(st.tracks[a])-rank(st.tracks[b]));
+}
 function renderPre(st){
   const pre=document.getElementById('pre');
   const key=st.phase+'|'+Object.keys(st.tracks||{}).length;
   if(pre.dataset.k===key) return; pre.dataset.k=key;
   if(st.phase==='prep'){ pre.innerHTML=`<div class="grid16">${Array.from({length:16},(_,i)=>`<div class="g q" style="animation-delay:${i*60}ms">?</div>`).join('')}</div>`; return; }
   if(st.phase==='draw'){
-    const ids=Object.keys(st.tracks||{});
-    pre.innerHTML=`<div class="grid16">${ids.map((id,i)=>{ const t=st.tracks[id]; return `<div class="g" data-gid="${esc(id)}" style="animation-delay:${i*90}ms"><span class="gcv"></span><span class="lb">${esc(t.label)}</span><span class="ti">${esc(t.title)}</span><span class="ar">${esc(t.artist)}</span></div>`; }).join('')}</div>`;
+    const ids=preOrder(st);
+    pre.innerHTML=`<div class="grid16">${ids.map((id,i)=>{ const t=st.tracks[id]; return `<div class="g${t.src==='fan'?' fan':''}" data-gid="${esc(id)}" style="animation-delay:${i*90}ms"><span class="gcv"></span><span class="lb">${esc(t.label)}</span><span class="ti">${esc(t.title)}</span><span class="ar">${esc(t.artist)}</span></div>`; }).join('')}</div>`;
     preCovers(ids);
     return;
   }
