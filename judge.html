@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="assets.css">
 <script src="config.js?v=12"></script>
 <script src="live.js?v=15"></script>
-<link rel="stylesheet" href="yearjudge.css?v=15">
+<link rel="stylesheet" href="yearjudge.css?v=16">
 <style>
   :root{
     --bg:#0b0416; --panel:rgba(26,10,56,.86); --panel2:#24104c; --line:#3a1d6e;
@@ -1190,6 +1190,7 @@ setTimeout(()=>{ if(S.me && Object.keys(S.cfg||{}).length) return; if(!NNC.live(
     const on=!!y; $('yearViewBtn').hidden=!on; $('views').hidden = !(me.adm || on);
     if(!on && S.view==='year') setView('live');
     if(on && NNC.Q.has('year') && !S.yearAuto){ S.yearAuto=true; setView('year'); }
+    if(on && typeof yLive==='function'){ Y.liveAt=Date.now(); if(yLive(y, S.db.now?S.db.now():0)) return; }
     if(on && S.view==='year' && typeof yRefresh==='function') yRefresh(false);   // кто-то проголосовал или ведущий нажал — сразу
   });
   $('me').innerHTML = esc(me.judge) + (me.adm?'<small>ведущий</small>':me.guest?'<small>гость</small>':'');
@@ -1213,6 +1214,6 @@ setTimeout(()=>{ if(S.me && Object.keys(S.cfg||{}).length) return; if(!NNC.live(
   if(me.adm && NNC.live()){ NNC.tick(); setInterval(NNC.tick, 10000); }
 })();
 </script>
-<script src="yearjudge.js?v=16"></script>
+<script src="yearjudge.js?v=17"></script>
 </body>
 </html>

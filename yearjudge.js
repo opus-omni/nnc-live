@@ -2,21 +2,47 @@
 /* ===================== «Трек года» ===================== */
 const Y = { st:null, pool:null, q:'', busy:false, timer:null, aud:{} };
 function yVisible(st){ return !!(st && (st.yearOn || P.year)); }
-function yOpen(){ yRefresh(true); if(!Y.timer) Y.timer=setInterval(()=>{ if(S.view==='year' && !document.hidden) yRefresh(false); }, 2500); }
+function yOpen(){ yRefresh(true); if(!Y.timer) Y.timer=setInterval(()=>{ if(S.view==='year' && !document.hidden && (!Y.liveAt || Date.now()-(Y.pollAt||0)>7000 || (Y.st && Y.st.cur && Y.st.cur.stage==='vote'))) yRefresh(false); }, 2500); }
 async function yRefresh(force){
   if((Y.busy || Y.loading) && !force) return;
   // пока судья печатает в поиске — не перерисовываем
   if(!force && document.activeElement && document.activeElement.id==='yQ') return;
-  Y.loading=true;
-  try{ yApply(await call('yearState', P.key)); }
+  Y.loading=true; Y.pollAt=Date.now(); const seq=Y.seq, live=Y.liveAt;
+  try{ const st=await call('yearState', P.key); if(seq===Y.seq && live===Y.liveAt) yApply(st); }   // пока ждали, пришло новое — старый ответ не нужен
   catch(e){ if(isDenied(e)) denied(); else if(force) toast(e.message||String(e)); }
   finally{ Y.loading=false; }
 }
 async function yCall(fn, ...args){
-  Y.busy=true;
-  try{ const st=await call(fn, P.key, ...args); yApply(st); if(st.warn) toast(st.warn); return st; }
-  catch(e){ if(isDenied(e)) denied(); else toast(e.message||String(e)); return null; }
-  finally{ Y.busy=false; }
+  const seq=Y.seq=(Y.seq||0)+1; Y.busy=true;
+  try{ const st=await call(fn, P.key, ...args); if(seq===Y.seq){ yWaitEnd(true); yApply(st); } if(st.warn) toast(st.warn); return st; }
+  catch(e){ if(seq===Y.seq) yWaitEnd(false); if(isDenied(e)) denied(); else toast(e.message||String(e)); return null; }
+  finally{ if(seq===Y.seq) Y.busy=false; }
+}
+/* ---- отклик на нажатие: кнопка с крутилкой и плашка внизу, пока сцена не получила команду ---- */
+const Y_DOING={ start:'Вывожу пару на сцену', play:'Включаю трек на сцене', stop:'Останавливаю трек', vote:'Запускаю голосование', replay:'Запускаю переголосование', reveal:'Вскрываю голоса', next:'Возвращаю сетку', drawNext:'Тяну трек', draw:'Готовлю жеребьёвку',
+  award:'Показываю награждение', undo:'Отменяю шаг', setWin:'Пропускаю дальше', tp:'Плеер сцены', fix:'Фиксирую участников', yearVote:'Записываю твой голос' };
+function yWaitStart(b, what){
+  const d=b.dataset; Y.wait={ sel: d.ystart!==undefined?`[data-ystart="${d.ystart}"]`:d.yvote?`[data-yvote="${d.yvote}"]`:`[data-yact="${d.yact}"]${d.x===undefined?':not([data-x])':`[data-x="${d.x}"]`}`, at:Date.now(), what:(Y_DOING[what]||'Выполняю') };
+  yWaitMark(); yWaitTick();
+}
+function yWaitMark(){ const v=document.getElementById('yearView'); if(!v) return; v.classList.toggle('waiting', !!Y.wait);
+  v.querySelectorAll('.y-wait').forEach(b=>b.classList.remove('y-wait')); if(Y.wait){ const b=v.querySelector(Y.wait.sel); if(b) b.classList.add('y-wait'); } }
+function yWaitPill(t, ok){ let p=document.getElementById('yWait'); if(!p){ p=document.createElement('div'); p.id='yWait'; p.setAttribute('role','status'); document.body.appendChild(p); } p.hidden=!t; p.className=ok?'ok':''; if(t && p.textContent!==t) p.textContent=t; }
+function yWaitTick(){ if(!Y.wait) return; clearTimeout(Y.waitOk); const s=(Date.now()-Y.wait.at)/1000; yWaitPill('⏳ '+Y.wait.what+'…'+(s>4?' Google отвечает медленно, команда уже отправлена ('+Math.floor(s)+' с)':'')); }
+setInterval(yWaitTick, 500);
+function yWaitEnd(ok){ if(!Y.wait) return; Y.wait=null; yWaitMark(); if(ok){ yWaitPill('✓ Готово', true); Y.waitOk=setTimeout(()=>yWaitPill(''), 1100); } else yWaitPill(''); }
+/** Новое состояние прямо из живой базы: приходит раньше, чем ответ сервера, поэтому экран меняется сразу. */
+function yLive(p, nowMs){
+  if(!Y.st || !p) return; const o=Y.st, arr=x=>Array.isArray(x)?x:x?Object.values(x):[];
+  const sig=s=>JSON.stringify([s.phase, s.drawn, s.fanOpen?1:0, s.cur?[s.cur.i,s.cur.stage,s.cur.play||null,s.cur.at,s.cur.voteEnd||0]:null, s.award?[s.award.place,s.award.at]:null, s.tp?[s.tp.id,!!s.tp.on,s.tp.at,s.tp.off||0]:null, arr(s.battles).map(b=>b&&b.win||'').join()]);
+  const n=Object.assign({}, o, p, { cur:p.cur||null, last:p.last||null, award:p.award||null, tp:p.tp||null, picked:p.picked||null, drawn:p.drawn==null?16:p.drawn, slots:arr(p.slots), jury:arr(p.jury), places:arr(p.places), tracks:p.tracks||{}, labels:p.labels||{}, now:nowMs||Date.now() });
+  n.battles=arr(p.battles).map(b=>Object.assign({ a:null, b:null, win:null }, b, { voted:arr(b.voted) }));
+  if(n.cur){ n.cur=Object.assign({ play:null, voteEnd:0, pollErr:'' }, n.cur); if(o.cur && o.cur.vwDetail && n.cur.i===o.cur.i && n.cur.stage==='vote') n.cur.vwDetail=o.cur.vwDetail; }
+  if(!n.cur || !o.cur || n.cur.i!==o.cur.i || n.cur.at!==o.cur.at) n.myVote=null;
+  if(n.phase==='prep' || o.phase==='prep') return false;   // подготовка: списки выбора приходят только с сервера
+  const moved=sig(o)!==sig(n); if(moved) yWaitEnd(true);
+  if(document.activeElement && document.activeElement.id==='yQ') return true;
+  yApply(n); return true;
 }
 function yT(id){ return (Y.st && Y.st.tracks && Y.st.tracks[id]) || null; }
 function yName(t){ return t ? esc(t.artist)+' — '+esc(t.title) : '<span class="muted">ждём</span>'; }
@@ -39,6 +65,7 @@ function yRender(){
   ySndInit(st);
   const q=document.getElementById('yQ'); if(q && Y.qFocus){ q.focus(); q.setSelectionRange(q.value.length,q.value.length); }
   yTick();
+  yWaitMark();
 }
 
 /* ---- до стрима: выбор судей, голосование зрителей ---- */
@@ -269,13 +296,14 @@ document.addEventListener('focusout', ev=>{ if(ev.target.id==='yQ') setTimeout((
 document.addEventListener('click', async ev=>{
   const b=ev.target.closest('button'); if(!b || !b.closest('#yearView')) return;
   if(b.dataset.ypick){ const t=(Y.pool||[]).find(x=>x.id===b.dataset.ypick); b.disabled=true; if(await yCall('yearPick', b.dataset.ypick)){ Y.q=''; toast('Выбран: '+(t?t.artist+' — '+t.title:''), true); } return; }
-  if(b.dataset.yvote){ if(Y.st.myVote===b.dataset.yvote) return; Y.st.myVote=b.dataset.yvote; yRender(); await yCall('yearVote', b.dataset.yvote); return; }
-  if(b.dataset.ystart){ await yCall('yearAct', 'start', Number(b.dataset.ystart)); return; }
+  if(b.dataset.yvote){ if(Y.st.myVote===b.dataset.yvote) return; Y.st.myVote=b.dataset.yvote; yRender(); yWaitStart(b, 'yearVote'); await yCall('yearVote', b.dataset.yvote); return; }
+  if((b.dataset.ystart || b.dataset.yact) && Y.wait) return;   // предыдущая команда ещё выполняется
+  if(b.dataset.ystart){ yWaitStart(b, 'start'); await yCall('yearAct', 'start', Number(b.dataset.ystart)); return; }
   if(b.dataset.yaudLoad){ yAudLoad(b.dataset.yaudLoad); return; }
   const a=b.dataset.yact; if(!a) return;
   if(a==='unpick'){ await yCall('yearPick', null); return; }
   if(a==='reset' && !(await yConfirm(b, 'Точно сбросить тест?'))) return;
-  b.disabled=true;
+  yWaitStart(b, a==='play' && !b.dataset.x ? 'stop' : a);
   await yCall('yearAct', a, b.dataset.x===undefined?null:b.dataset.x);
 });
 /** Подтверждение без confirm(): второй клик по той же кнопке в течение 4 с. */

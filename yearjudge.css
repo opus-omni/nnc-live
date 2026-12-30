@@ -90,5 +90,14 @@
   .y-tv label{color:var(--muted);font-size:13px;white-space:nowrap}
   .y-tv input{flex:1;min-width:120px;accent-color:#7dffc4}
   .y-tv b{width:44px;text-align:right;font-variant-numeric:tabular-nums}
+  /* нажатая кнопка: сразу видно, что команда ушла */
+  #yearView button:active:not(:disabled){transform:translateY(1px) scale(.98)}
+  #yearView.waiting [data-yact]:not(.y-wait),#yearView.waiting [data-ystart]:not(.y-wait){opacity:.45;pointer-events:none}
+  #yearView .y-wait{position:relative;pointer-events:none;opacity:1!important;outline:2px solid #ffbf47;outline-offset:2px}
+  #yearView .y-wait::after{content:'';display:inline-block;width:14px;height:14px;margin-left:8px;vertical-align:-2px;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;animation:ySpin .7s linear infinite}
+  @keyframes ySpin{to{transform:rotate(360deg)}}
+  #yWait{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:30;padding:11px 20px;border-radius:999px;background:#2b1160;border:2px solid #ffbf47;color:#fff;font-weight:700;box-shadow:0 10px 34px rgba(0,0,0,.55);pointer-events:none}
+  #yWait.ok{background:#0d4a34;border-color:#7dffc4}
+  #yWait[hidden]{display:none}
   .y-snd label.btn{cursor:pointer}
   .y-snd input[type=file]{display:none}
