@@ -191,6 +191,12 @@
   .g .lb{font-size:18px;color:var(--gold);letter-spacing:.06em;text-transform:uppercase}
   .g .ti{font-size:30px;line-height:1.1;margin-top:auto;overflow-wrap:anywhere}
   .g .ar{font-size:21px;color:var(--vio-hi);margin-top:6px;overflow-wrap:anywhere}
+  .grid16 .g{position:relative}
+  .grid16 .g .gcv{position:absolute;inset:0;border-radius:inherit;background:center/cover no-repeat;opacity:0;transition:opacity .8s;z-index:0}
+  .grid16 .g .gcv::after{content:"";position:absolute;inset:0;border-radius:inherit;background:linear-gradient(180deg,rgba(15,4,36,.86) 0%,rgba(15,4,36,.3) 32%,rgba(15,4,36,.45) 50%,rgba(15,4,36,.94) 88%)}
+  .grid16 .g.has-cv .gcv{opacity:1}
+  .grid16 .g>span:not(.gcv){position:relative;z-index:1}
+  .grid16 .g.has-cv>span:not(.gcv){text-shadow:0 2px 6px rgba(0,0,0,.95),0 0 14px rgba(0,0,0,.7)}
   .g.q{align-items:center;justify-content:center;font-family:'Mazut SP','Russo One',sans-serif;font-size:60px;color:rgba(198,162,255,.3);border-style:dashed}
   .soon{position:absolute;left:0;right:0;top:250px;text-align:center;font-size:34px;color:var(--muted)}
 
@@ -487,10 +493,31 @@ function renderPre(st){
   if(st.phase==='prep'){ pre.innerHTML=`<div class="grid16">${Array.from({length:16},(_,i)=>`<div class="g q" style="animation-delay:${i*60}ms">?</div>`).join('')}</div>`; return; }
   if(st.phase==='draw'){
     const ids=Object.keys(st.tracks||{});
-    pre.innerHTML=`<div class="grid16">${ids.map((id,i)=>{ const t=st.tracks[id]; return `<div class="g" style="animation-delay:${i*90}ms"><span class="lb">${esc(t.label)}</span><span class="ti">${esc(t.title)}</span><span class="ar">${esc(t.artist)}</span></div>`; }).join('')}</div>`;
+    pre.innerHTML=`<div class="grid16">${ids.map((id,i)=>{ const t=st.tracks[id]; return `<div class="g" data-gid="${esc(id)}" style="animation-delay:${i*90}ms"><span class="gcv"></span><span class="lb">${esc(t.label)}</span><span class="ti">${esc(t.title)}</span><span class="ar">${esc(t.artist)}</span></div>`; }).join('')}</div>`;
+    preCovers(ids);
     return;
   }
   pre.innerHTML='';
+}
+/** Обложки на карточках 16 участников: по три сразу; заодно они уже готовы к битвам (Y.covers). Нет обложки — карточка как была. */
+function preCovers(ids){
+  const L=ids.slice();
+  const ask=id=>new Promise(ok=>{ if(typeof google==='undefined' || !google.script) return ok(null);
+    google.script.run.withSuccessHandler(ok).withFailureHandler(()=>ok({err:1})).getYearCover(id); });
+  const one=async id=>{
+    for(let n=0; Y.covers[id]===undefined && n<6; n++){
+      const c=await ask(id);
+      if(c && (c.pending || c.err)){ await new Promise(ok=>setTimeout(ok, 4000)); continue; }
+      Y.covers[id]=c&&c.src||'';
+    }
+    const src=Y.covers[id]; if(!src) return;
+    const im=new Image();
+    im.onload=()=>document.querySelectorAll('#pre .g').forEach(g=>{ if(g.dataset.gid!==id) return;
+      g.querySelector('.gcv').style.backgroundImage=`url("${String(src).replace(/"/g,'%22')}")`; g.classList.add('has-cv'); });
+    im.src=src;
+  };
+  const step=async()=>{ while(L.length) await one(L.shift()); };
+  for(let i=0;i<3;i++) step();
 }
 function chipSet(el, t, cls){
   const k=t?t.id:'';
